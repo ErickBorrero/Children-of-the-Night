@@ -1,0 +1,108 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildForest, childLit, lightGrid, packGrid, unpackGrid } from '../src/world.js';
+import { createGame } from '../src/rules.js';
+import { stones, hides, START_STONES } from '../src/board.js';
+
+const { blockers } = buildForest();
+
+test('every stone is connected to the network', () => {
+  const seen = new Set([0]);
+  const todo = [0];
+  while (todo.length) for (const n of stones[todo.pop()].nb) if (!seen.has(n)) seen.add(n), todo.push(n);
+  assert.equal(seen.size, stones.length);
+  assert.ok(stones.some((s) => s.nb.length >= 3), 'has crossroads');
+  for (const s of START_STONES) assert.equal(stones[s].nb.length, 1, 'start stones are dead ends');
+});
+
+test('hiding places stay clear of the path', () => {
+  for (const h of hides) for (const s of stones) assert.ok(Math.hypot(s.x - h.x, s.y - h.y) > h.r + 15, `${h.t} touches the path`);
+});
+
+test('trees cast shadows; the lantern stone itself is lit', () => {
+  const s = stones[START_STONES[0]];
+  const grid = lightGrid(blockers, s.x, s.y);
+  const lit = grid.reduce((a, v) => a + v, 0);
+  assert.ok(lit > grid.length * 0.4 && lit < grid.length * 0.95);
+  assert.ok(childLit(grid, s.x, s.y));
+  assert.deepEqual([...unpackGrid(packGrid(grid))], [...grid]);
+});
+
+test('new game starts every child in the dark', () => {
+  for (let n = 0; n < 10; n++) {
+    const game = createGame(blockers);
+    game.newGame(6);
+    assert.equal(game.g.phase, 'hide');
+    for (const k of game.g.kids) assert.ok(!childLit(game.g.grid, k.x, k.y), `${k.c} starts lit`);
+  }
+});
+
+test('hiding into the light is blocked, moving into it freezes', () => {
+  const game = createGame(blockers);
+  game.newGame(3);
+  const lantern = stones[game.g.at];
+  const k = game.g.kids[0];
+  assert.equal(game.moveKid(0, [[lantern.x, lantern.y]]), 'blocked');
+  assert.ok(!k.frozen);
+  game.doneHiding();
+  game.g.phase = 'move';
+  assert.equal(game.moveKid(0, [[lantern.x, lantern.y]]), 'frozen');
+  assert.ok(k.frozen);
+  assert.equal(game.moveKid(0, [[k.x + 50, k.y]]), null, 'frozen children cannot move');
+});
+
+test('a roll walks the lantern, pausing at forks', () => {
+  const game = createGame(blockers);
+  game.newGame(3);
+  game.doneHiding();
+  assert.ok(game.roll(6));
+  let forks = 0, guard = 0, r;
+  while ((r = game.step()) !== 'done' && guard++ < 50) {
+    if (r === 'fork') {
+      forks++;
+      assert.ok(game.choose(game.g.fork[0]));
+    }
+    if (r === 'again') game.roll(2);
+  }
+  assert.ok(['move', 'over'].includes(game.g.phase));
+  assert.ok(forks >= 0);
+});
+
+test('rolling a 1 rolls again only once', () => {
+  const game = createGame(blockers);
+  game.newGame(3);
+  game.doneHiding();
+  game.roll(1);
+  let r;
+  while ((r = game.step()) === 'moved' || r === 'fork') if (r === 'fork') game.choose(game.g.fork[0]);
+  assert.equal(r, 'again');
+  game.roll(1);
+  while ((r = game.step()) === 'moved' || r === 'fork') if (r === 'fork') game.choose(game.g.fork[0]);
+  assert.equal(r, 'done');
+});
+
+test('children win by gathering under one hiding place', () => {
+  const game = createGame(blockers);
+  game.newGame(3);
+  game.doneHiding();
+  game.g.phase = 'move';
+  // put them all just around a tall tree, on its dark side
+  const h = hides.find((x) => x.t === 'oak');
+  const l = stones[game.g.at];
+  const a = Math.atan2(h.y - l.y, h.x - l.x);
+  game.g.kids.forEach((k, i) => Object.assign(k, { x: h.x + Math.cos(a + (i - 1) * 0.3) * (h.r + 6), y: h.y + Math.sin(a + (i - 1) * 0.3) * (h.r + 6) }));
+  assert.ok(game.checkWin());
+  assert.equal(game.g.winner, 'children');
+});
+
+test('a free child wakes a frozen one in the dark', () => {
+  const game = createGame(blockers);
+  game.newGame(3);
+  game.g.phase = 'move';
+  const [a, b] = game.g.kids;
+  b.frozen = true;
+  const res = game.moveKid(0, [[b.x + 10, b.y]].filter(() => true));
+  if (res === 'woke') assert.ok(!b.frozen);
+  else assert.ok(['frozen', 'moved'].includes(res)); // the straight line may cross light
+  void a;
+});

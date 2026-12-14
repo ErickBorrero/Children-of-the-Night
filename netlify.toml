@@ -1,0 +1,7 @@
+# Netlify picks these up automatically when you connect the repo.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"

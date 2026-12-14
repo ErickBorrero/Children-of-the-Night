@@ -1,0 +1,95 @@
+:root {
+  color-scheme: dark;
+  --bg: #0d1424;
+  --deep: #080d18;
+  --card: rgba(13, 20, 36, 0.82);
+  --ink: #ece6d4;
+  --dim: #a9b0bf;
+  --lamp: #ffc861;
+  --ice: #bfcbdb;
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.5 Nunito, system-ui, sans-serif; overflow-x: clip; }
+h1, h2 { font-family: Fondamento, Georgia, serif; font-weight: 400; line-height: 1.05; margin: 0; color: var(--lamp); }
+button { font: 800 16px Nunito, sans-serif; min-height: 44px; padding: 0 18px; border-radius: 22px; border: 2px solid var(--lamp); background: transparent; color: var(--lamp); cursor: pointer; }
+button.main, button.on { background: var(--lamp); color: #1a1206; }
+button:disabled { opacity: 0.35; cursor: default; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+/* ---------- TV ---------- */
+.tv { position: fixed; inset: 0; overflow: hidden; }
+#stage { position: absolute; inset: 0; }
+#stage canvas { display: block; width: 100%; height: 100%; }
+.hud { position: absolute; left: 0; right: 0; display: flex; gap: 16px; padding: 18px 22px; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+.hud.top { top: 0; justify-content: space-between; align-items: flex-start; }
+.hud.bottom { bottom: 0; align-items: center; flex-wrap: wrap; background: linear-gradient(transparent, rgba(5, 8, 15, 0.85)); }
+.brand h1 { font-size: clamp(30px, 3.4vw, 50px); text-shadow: 0 2px 12px #000; }
+.brand span { color: var(--dim); font-size: 18px; }
+.card { background: var(--card); border: 1px solid rgba(255, 200, 97, 0.25); border-radius: 16px; padding: 12px 16px; backdrop-filter: blur(6px); }
+.room { text-align: center; max-width: 280px; }
+.room .code span { display: block; color: var(--dim); font-size: 13px; }
+.room .code b { font-size: 30px; letter-spacing: 0.18em; color: var(--lamp); }
+.room.big .code b { font-size: 44px; }
+.room canvas { display: block; margin: 8px auto; border-radius: 8px; }
+.room .url { font-size: 12px; color: var(--dim); overflow-wrap: anywhere; margin: 0 0 6px; }
+.room .err { color: #ff9b8a; margin: 0; }
+.who { list-style: none; margin: 6px 0 0; padding: 0; font-size: 15px; text-align: left; }
+.who li { padding: 2px 0; }
+.who li.seeker { color: var(--lamp); }
+.who li.children { color: #9fd3a8; }
+.who li.none { color: var(--dim); text-align: center; }
+.die { width: 58px; height: 58px; border-radius: 12px; background: #f4ecd8; color: #1a1206; font: 800 32px Nunito; display: grid; place-items: center; box-shadow: 0 0 18px rgba(255, 200, 97, 0.45); }
+.msg { flex: 1 1 300px; font-size: clamp(18px, 2vw, 28px); text-shadow: 0 2px 8px #000; }
+.ways { display: flex; gap: 8px; }
+.way { display: inline-flex; align-items: center; gap: 6px; font-size: 22px; min-width: 64px; justify-content: center; }
+.way i { font-style: normal; display: inline-block; }
+.cams { display: flex; gap: 6px; }
+.cams button { min-height: 36px; font-size: 14px; padding: 0 12px; }
+.panel { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); width: min(620px, 92vw); background: var(--card); border: 1px solid rgba(255, 200, 97, 0.3); border-radius: 20px; padding: 26px 30px; backdrop-filter: blur(8px); display: none; box-shadow: 0 20px 60px #000a; }
+.panel.show { display: block; }
+.panel h2 { font-size: 40px; margin-bottom: 10px; }
+.panel ol { padding-left: 1.2em; margin: 0 0 16px; font-size: 18px; }
+.panel li { margin: 4px 0; }
+.panel .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.panel .num { width: 52px; padding: 0; }
+.panel .note { color: var(--dim); font-size: 14px; min-height: 1em; }
+
+/* ---------- phones ---------- */
+.phone { max-width: 760px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; min-height: 100dvh; }
+.phone h1 { font-size: 38px; text-align: center; margin-top: 12px; }
+.phone header { display: flex; align-items: center; gap: 8px; color: var(--dim); }
+.phone header b { color: var(--lamp); }
+.phone .link { margin-left: auto; border: 0; min-height: 36px; padding: 0 6px; color: var(--dim); font-weight: 700; text-decoration: underline; background: none; }
+.phone .status { color: #ff9b8a; margin: 0; min-height: 0; }
+.phone .status:empty { display: none; }
+.phone label { display: grid; gap: 6px; color: var(--dim); }
+.phone input { font: 18px Nunito; padding: 12px 14px; border-radius: 12px; border: 2px solid #2b3552; background: #141d33; color: var(--ink); }
+.side { display: grid; gap: 4px; text-align: left; padding: 16px 18px; border-radius: 18px; min-height: 0; }
+.side b { font-size: 22px; }
+.side span { font-weight: 400; color: var(--ink); font-size: 15px; }
+.side.children { border-color: #9fd3a8; color: #9fd3a8; }
+.phone .msg { font-size: 20px; margin: 0; text-align: center; min-height: 2.6em; display: grid; place-items: center; }
+.phone .msg.alert { color: #ffd2c8; }
+.phone .die.big { width: 90px; height: 90px; font-size: 52px; margin: 0 auto; }
+.phone .die:empty { visibility: hidden; }
+.huge { min-height: 88px; font-size: 32px; border-radius: 44px; }
+.phone .ways { justify-content: center; flex-wrap: wrap; }
+.phone .way { min-width: 96px; min-height: 72px; font-size: 30px; border-radius: 20px; }
+.phone .hint { color: var(--dim); font-size: 14px; text-align: center; margin: 0; }
+.frozen { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center; color: var(--dim); }
+.frozen img { width: 34px; height: 40px; }
+.frozen img.unknown { opacity: 0.25; filter: grayscale(1); }
+.mapbox { border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 0 0 2px #2b3552; }
+#map { display: block; width: 100%; height: auto; touch-action: none; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .phone.kids { max-width: none; flex-direction: row; flex-wrap: wrap; align-content: flex-start; padding-top: 8px; gap: 8px; }
+  .phone.kids header, .phone.kids .msg, .phone.kids .status { flex-basis: 100%; }
+  .phone.kids .msg { min-height: 0; font-size: 16px; }
+  .phone.kids .mapbox { height: calc(100dvh - 90px); aspect-ratio: 3 / 2; flex: none; }
+  .phone.kids #map { height: 100%; width: auto; }
+  .phone.kids #done { align-self: center; }
+  .phone.kids .hint { display: none; }
+}
