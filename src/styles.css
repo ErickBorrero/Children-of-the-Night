@@ -42,7 +42,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .who li.children { color: #9fd3a8; }
 .who li.none { color: var(--dim); text-align: center; }
 .die { width: 58px; height: 58px; border-radius: 12px; background: #f4ecd8; color: #1a1206; font: 800 32px Nunito; display: grid; place-items: center; box-shadow: 0 0 18px rgba(255, 200, 97, 0.45); }
-.msg { flex: 1 1 300px; font-size: clamp(18px, 2vw, 28px); text-shadow: 0 2px 8px #000; }
+.hud .msg { flex: 1 1 300px; font-size: clamp(18px, 2vw, 28px); text-shadow: 0 2px 8px #000; }
 .ways { display: flex; gap: 8px; }
 .way { display: inline-flex; align-items: center; gap: 6px; font-size: 22px; min-width: 64px; justify-content: center; }
 .way i { font-style: normal; display: inline-block; }
@@ -84,6 +84,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .frozen img.unknown { opacity: 0.25; filter: grayscale(1); }
 .mapbox { border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 0 0 2px #2b3552; }
 #map { display: block; width: 100%; height: auto; touch-action: none; }
+@media (orientation: portrait) { .phone.kids .mapbox { width: min(100%, calc((100dvh - 200px) * 0.6667)); margin: 0 auto; } .phone.kids .msg { min-height: 0; font-size: 17px; } }
 @media (orientation: landscape) and (max-height: 520px) {
   .phone.kids { max-width: none; flex-direction: row; flex-wrap: wrap; align-content: flex-start; padding-top: 8px; gap: 8px; }
   .phone.kids header, .phone.kids .msg, .phone.kids .status { flex-basis: 100%; }

@@ -158,15 +158,27 @@ export function startPhone(root, code) {
       <p class="msg" id="msg"></p>
       <div class="mapbox"><canvas id="map" width="900" height="600"></canvas></div>
       <button class="main" id="done"></button>
-      <p class="hint">Drag a child to move it. Turn your phone sideways for a bigger map.</p>
+      <p class="hint" id="hint"></p>
     </main>`;
     bindSwitch();
     const cv = root.querySelector('#map');
     const ctx = cv.getContext('2d');
     const dpr = Math.min(2, devicePixelRatio || 1);
-    cv.width = W * dpr;
-    cv.height = H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Held upright, the map turns a quarter so it fills the screen; the TV's far side is then on the right.
+    let tall = false, LW = W, LH = H;
+    const toScreen = (x, y) => (tall ? [H - y, x] : [x, y]);
+    const fromScreen = (a, b) => (tall ? [b, H - a] : [a, b]);
+    function layout() {
+      tall = innerHeight > innerWidth * 1.1;
+      [LW, LH] = tall ? [H, W] : [W, H];
+      cv.width = LW * dpr;
+      cv.height = LH * dpr;
+      root.querySelector('#hint').textContent = tall
+        ? 'Drag a child to move it. The far side of the TV is on the right of this map.'
+        : 'Drag a child to move it.';
+      draw();
+    }
+    addEventListener('resize', layout);
     root.querySelector('#done').onclick = () => room.send({ type: 'done' });
 
     // the map's fixed parts, drawn once
@@ -214,18 +226,21 @@ export function startPhone(root, code) {
 
     // dragging: the child follows the finger; touching light during "move" stops it there
     let drag = null;
-    const toBoard = (e) => {
+    const screenPt = (e) => {
       const r = cv.getBoundingClientRect();
-      return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H];
+      return [((e.clientX - r.left) / r.width) * LW, ((e.clientY - r.top) / r.height) * LH];
     };
+    const toBoard = (e) => fromScreen(...screenPt(e));
     const canMove = () => st && (st.phase === 'hide' || st.phase === 'move');
     cv.addEventListener('pointerdown', (e) => {
       if (!canMove() || !grid) return;
       const [x, y] = toBoard(e);
+      const [px, py] = screenPt(e);
       let best = null, bd = 34;
       st.kids.forEach((k) => {
         if (k.frozen || k.x == null) return;
-        const d = Math.hypot(k.x - x, k.y - 8 - y);
+        const [kx, ky] = toScreen(k.x, k.y);
+        const d = Math.hypot(kx - px, ky - 10 - py);
         if (d < bd) (bd = d), (best = k);
       });
       if (!best) return;
@@ -285,6 +300,12 @@ export function startPhone(root, code) {
 
     function draw() {
       if (!baseDone) drawBase();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.save();
+      if (tall) {
+        ctx.translate(H, 0);
+        ctx.rotate(Math.PI / 2);
+      }
       ctx.drawImage(base, 0, 0, W, H);
       if (grid) {
         if (!shadowLayer) drawShadows();
@@ -295,20 +316,23 @@ export function startPhone(root, code) {
         const s = h.r * 2.3;
         if (img[h.t]?.complete) ctx.drawImage(img[h.t], h.x - s / 2, h.y - s / 2, s, s);
       }
+      ctx.restore();
+      // figures stay upright whichever way the map is turned
       if (st) {
-        const l = stones[st.at];
-        if (img.lantern.complete) ctx.drawImage(img.lantern, l.x - 18, l.y - 36, 36, 40);
+        const [lx, ly] = toScreen(stones[st.at].x, stones[st.at].y);
+        if (img.lantern.complete) ctx.drawImage(img.lantern, lx - 18, ly - 36, 36, 40);
         for (const k of st.kids) {
           if (k.x == null) continue;
+          const [x, y] = toScreen(k.x, k.y);
           const im = img[`child-${k.c}${k.frozen ? '-frozen' : ''}`];
-          const sz = 30;
+          const sz = 32;
           if (drag?.k === k) {
             ctx.fillStyle = 'rgba(255,255,255,.18)';
             ctx.beginPath();
-            ctx.arc(k.x, k.y - 8, 24, 0, Math.PI * 2);
+            ctx.arc(x, y - 10, 26, 0, Math.PI * 2);
             ctx.fill();
           }
-          if (im?.complete) ctx.drawImage(im, k.x - sz / 2, k.y - sz * 1.05, sz, sz * 1.2);
+          if (im?.complete) ctx.drawImage(im, x - sz / 2, y - sz * 1.05, sz, sz * 1.2);
         }
       }
     }
@@ -327,6 +351,7 @@ export function startPhone(root, code) {
       }
       draw();
     };
+    layout();
   }
 
   render();
