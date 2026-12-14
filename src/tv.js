@@ -161,8 +161,9 @@ export function startTV(root) {
       light: g.lightLevel,
       kids: g.kids.map((k, i) => ({
         ...(all || k.frozen ? { i, c: k.c, frozen: k.frozen, x: k.x, y: k.y } : { i, c: k.c, frozen: false }),
-        mine: p.role === 'children' && !!p.device && g.owners[i]?.dev === p.device,
-        spare: !!g.owners[i]?.spare,
+        // mine = this phone may move it: its own pick, or a shared extra nobody picked
+        mine: p.role === 'children' && (g.owners[i] ? g.owners[i].dev === p.device : true),
+        spare: !g.owners[i],
       })),
       // who picked which child (shown on the children's phones while picking)
       team: COLORS.slice(0, g.count).map((c, i) => {
@@ -182,8 +183,6 @@ export function startTV(root) {
     snapshot,
     onChange(s) {
       net = s;
-      // a children's phone joined or left while hiding: hand out the spare children again
-      if (g.phase === 'hide') game.assign(childPhones());
       renderRoom();
       if (g.phase === 'lobby') renderPanel();
       host?.broadcast();

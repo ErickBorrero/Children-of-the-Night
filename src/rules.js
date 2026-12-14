@@ -22,7 +22,7 @@ export function createGame(blockers) {
     count: 4,
     lightLevel: LIGHT_LEVELS.start, // lobby brightness slider
     picks: {}, // phone device -> the child (index) it picked during setup
-    owners: [], // per child: { dev, spare } — the phone that controls it (spare = handed out, not picked)
+    owners: [], // per child: { dev } — the phone that picked (and alone controls) it; null = a shared extra
     kids: [],
     at: START_STONES[0], // the lantern's stone
     prev: null, // the stone it came from (which way it's heading)
@@ -65,23 +65,15 @@ export function createGame(blockers) {
       if (g.phase === 'hide') api.assign(devs);
       return true;
     },
-    // Work out who controls each child: its picker, or else (more children than phones) a spare
-    // handed to the phone with the fewest children. devs = the children's phones connected now.
-    assign(devs = []) {
+    // Work out who controls each child: the phone that picked it. Children nobody picked
+    // (more children than phones) are extras that any children's phone can switch to and move.
+    assign() {
       g.owners = g.kids.map((_, i) => {
         const d = Object.keys(g.picks).find((k) => g.picks[k] === i);
-        return d ? { dev: d, spare: false } : null;
-      });
-      const live = [...new Set(devs.filter(Boolean))];
-      if (!live.length) return;
-      g.owners.forEach((o, i) => {
-        if (o) return;
-        const load = (d) => g.owners.filter((x) => x?.dev === d).length;
-        const dev = [...live].sort((a, b) => load(a) - load(b))[0];
-        g.owners[i] = { dev, spare: true };
+        return d ? { dev: d } : null;
       });
     },
-    // Can this phone move this child? (A child nobody controls can be moved by any children's phone.)
+    // Can this phone move this child? (Extras nobody picked can be moved by any children's phone.)
     controls: (dev, i) => !g.owners[i] || g.owners[i].dev === dev,
     newGame(count = g.count, devs = []) {
       g.count = Math.max(MIN_CHILDREN, Math.min(MAX_CHILDREN, count | 0));

@@ -157,23 +157,22 @@ test('brightness levels change how much is lit', async () => {
   assert.equal(game.setLight(2), false, 'no changes mid-game');
 });
 
-test('each phone controls the child it picked; spares go to the phone with fewest', () => {
+test('each phone controls the child it picked; extras are shared', () => {
   const game = createGame(blockers);
   assert.ok(game.pick('phoneA', 2));
   assert.ok(game.pick('phoneB', 0));
   assert.equal(game.pick('phoneC', 2), false, 'already taken');
-  game.newGame(4, ['phoneA', 'phoneB']);
+  game.newGame(4);
   assert.equal(game.g.owners[2].dev, 'phoneA');
   assert.equal(game.g.owners[0].dev, 'phoneB');
-  // children 1 and 3 weren't picked: one spare each
-  const spares = game.g.owners.filter((o) => o.spare).map((o) => o.dev).sort();
-  assert.deepEqual(spares, ['phoneA', 'phoneB']);
+  assert.equal(game.g.owners[1], null, 'unpicked children are shared extras');
   assert.ok(game.controls('phoneA', 2));
-  assert.ok(!game.controls('phoneA', 0));
-  // switching while hiding is fine; once the Seeker's turn starts it's locked
-  assert.ok(game.pick('phoneA', 1, ['phoneA', 'phoneB']));
+  assert.ok(!game.controls('phoneA', 0), "can't move someone else's pick");
+  assert.ok(game.controls('phoneA', 1) && game.controls('phoneB', 3), 'anyone can move an extra');
+  // switching while hiding is fine; once the Seeker's turn starts picks are locked
+  assert.ok(game.pick('phoneA', 1));
   assert.equal(game.g.owners[1].dev, 'phoneA');
-  assert.equal(game.g.owners[1].spare, false);
+  assert.equal(game.g.owners[2], null, 'the old pick becomes an extra');
   game.doneHiding();
-  assert.equal(game.pick('phoneA', 3, ['phoneA', 'phoneB']), false);
+  assert.equal(game.pick('phoneA', 3), false);
 });

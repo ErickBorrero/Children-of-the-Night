@@ -269,9 +269,16 @@ export function startPhone(root, code) {
         chips.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => room.send({ type: 'pick', i: +b.dataset.pick })));
         return;
       }
-      const mine = (st.kids || []).filter((k) => k.mine);
+      const mine = (st.kids || []).filter((k) => k.mine).sort((a, b) => a.spare - b.spare);
       const sel = map?.selected();
-      label.textContent = !mine.length ? 'Your team didn’t give you a child this game.' : mine.length === 1 ? 'Your child:' : 'Your children:';
+      const own = mine.filter((k) => !k.spare).length;
+      label.textContent = !mine.length
+        ? 'No child for you this game.'
+        : mine.length === own
+          ? 'Your child:'
+          : own
+            ? 'Your child, plus the extras anyone can move:'
+            : 'Extras anyone on the team can move:';
       chips.innerHTML = mine
         .map((k) => `<button class="chip ${k.i === sel ? 'on' : ''}" data-i="${k.i}" aria-label="${k.c}${k.frozen ? ' (frozen)' : ''}">
           <img src="/art/child-${k.c}${k.frozen ? '-frozen' : ''}.svg" alt=""><small>${k.frozen ? 'Frozen' : k.spare ? 'Extra' : ''}</small></button>`)

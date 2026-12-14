@@ -139,7 +139,7 @@ export function createMap3D(box, opts) {
       m.userData.setFrozen(k.frozen);
     });
     // keep a free child selected
-    const mine = s.kids.filter((k) => k.mine && k.x != null);
+    const mine = s.kids.filter((k) => k.mine && k.x != null).sort((a, b) => a.spare - b.spare); // own child first
     const free = mine.filter((k) => !k.frozen);
     if (!free.some((k) => k.i === sel)) {
       if (free.length) select(free[0].i);
