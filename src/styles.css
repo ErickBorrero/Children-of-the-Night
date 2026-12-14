@@ -101,3 +101,26 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .mapbox.map3d .loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--dim); }
 @media (orientation: portrait) { .mapbox.map3d { aspect-ratio: auto; height: calc(100dvh - 210px); } }
 @media (orientation: landscape) and (max-height: 520px) { .phone.kids .mapbox.map3d { height: calc(100dvh - 90px); width: auto; aspect-ratio: 3 / 2; } }
+
+/* lobby brightness slider */
+.panel .light label { color: var(--ink); }
+.panel .light input { flex: 1 1 200px; accent-color: var(--lamp); height: 32px; }
+.panel .light b { color: var(--lamp); min-width: 9em; }
+
+/* children's controls: pick a child + arrow pad */
+.controls { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
+.controls.off { opacity: 0.35; pointer-events: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
+.chip { min-height: 52px; width: 52px; padding: 0; border-radius: 14px; border-color: #2b3552; display: grid; place-items: center; }
+.chip img { width: 34px; height: 40px; }
+.chip.on { background: #2b3552; border-color: var(--lamp); }
+.chip:disabled { opacity: 0.5; }
+.dpad { display: grid; grid-template: 'a u b' 52px 'l c r' 52px 'x d y' 52px / 52px 52px 52px; flex: none; }
+.dpad button { min-height: 0; padding: 0; border-radius: 14px; font-size: 20px; user-select: none; -webkit-user-select: none; touch-action: none; }
+.dpad button:active { background: var(--lamp); color: #1a1206; }
+.dpad [data-d=up] { grid-area: u; } .dpad [data-d=left] { grid-area: l; } .dpad [data-d=right] { grid-area: r; } .dpad [data-d=down] { grid-area: d; }
+@media (orientation: portrait) { .k3d .mapbox.map3d { height: calc(100dvh - 380px); min-height: 300px; } }
+@media (orientation: landscape) and (max-height: 520px) {
+  .phone.kids.k3d .controls { flex-direction: column; align-items: center; }
+  .phone.kids.k3d .chips { justify-content: center; max-width: 180px; }
+}

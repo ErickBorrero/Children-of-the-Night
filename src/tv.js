@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import QRCode from 'qrcode';
-import { stones, wx, wz, COLORS, ways, strayRays } from './board.js';
+import { stones, hides, wx, wz, COLORS, ways, strayRays, lightFor, LIGHT_LEVELS } from './board.js';
 import { buildForest, makeChild, makeLantern, packGrid } from './world.js';
 import { createGame, MIN_CHILDREN, MAX_CHILDREN } from './rules.js';
 import { startHost, joinUrl } from './net.js';
@@ -106,6 +106,33 @@ export function startTV(root) {
   // ---------- game + phones ----------
   const game = createGame(blockers);
   const g = game.g;
+  // the lobby's brightness slider, remembered on this computer
+  try {
+    const saved = +localStorage.getItem('cotn-light');
+    if (saved) game.setLight(saved);
+  } catch {
+    /* private mode */
+  }
+  lantern.userData.setLight(lightFor(g.lightLevel));
+  const lightName = (l) => (l <= 2 ? 'Very dim' : l <= 4 ? 'Dim' : l <= 6 ? 'Medium' : l <= 8 ? 'Bright' : 'Very bright') + (l === LIGHT_LEVELS.start ? ' (suggested)' : '');
+  const lightRow = () => `<div class="row light"><label for="light">Lantern</label>
+      <input type="range" id="light" min="${LIGHT_LEVELS.min}" max="${LIGHT_LEVELS.max}" step="1" value="${g.lightLevel}">
+      <b id="lightName">${lightName(g.lightLevel)}</b></div>`;
+  function bindLight(panel) {
+    const input = panel.querySelector('#light');
+    if (!input) return;
+    input.oninput = () => {
+      if (!game.setLight(+input.value)) return;
+      lantern.userData.setLight(lightFor(g.lightLevel));
+      panel.querySelector('#lightName').textContent = lightName(g.lightLevel);
+      try {
+        localStorage.setItem('cotn-light', String(g.lightLevel));
+      } catch {
+        /* private mode */
+      }
+      host.broadcast();
+    };
+  }
   let net = { status: 'connecting', code: null, phones: [] };
   let packed = { at: -1, text: '' };
   const gridText = () => {
@@ -131,6 +158,7 @@ export function startTV(root) {
       walking: g.walking,
       winner: g.winner,
       turn: g.turn,
+      light: g.lightLevel,
       kids: g.kids.map((k, i) => (all || k.frozen ? { i, c: k.c, frozen: k.frozen, x: k.x, y: k.y } : { i, c: k.c, frozen: false })),
       grid: p.role === 'children' ? gridText() : null,
       you: { name: p.name, role: p.role },
@@ -247,9 +275,10 @@ export function startTV(root) {
       const kids = net.phones.filter((p) => p.role === 'children').length;
       const n = g.count;
       panel.className = 'panel show';
-      panel.innerHTML = g.phase === 'over'
+      const html = g.phase === 'over'
         ? `<h2>${g.winner === 'children' ? 'The children win!' : 'The Seeker wins!'}</h2>
            <p>${esc(g.message)}</p>
+           ${lightRow()}
            <div class="row"><button class="main" id="again">Play again</button></div>`
         : `<h2>How to play</h2>
            <ol>
@@ -261,15 +290,25 @@ export function startTV(root) {
            <div class="row"><span>Children</span>
              ${Array.from({ length: MAX_CHILDREN - MIN_CHILDREN + 1 }, (_, i) => i + MIN_CHILDREN).map((k) => `<button class="num ${k === n ? 'on' : ''}" data-n="${k}">${k}</button>`).join('')}
            </div>
+           ${lightRow()}
            <p class="note">${seekers ? '' : 'No Seeker phone yet: the Roll button and keys 1–4 on this computer work too. '}${kids ? '' : 'The children need at least one phone to move.'}</p>
            <div class="row"><button class="main" id="start">Start game</button></div>`;
+      if (panel.dataset.html === html) return;
+      if (document.activeElement?.id === 'light' && panel.contains(document.activeElement) && panel.dataset.phase === g.phase) return;
+      panel.dataset.html = html;
+      panel.dataset.phase = g.phase;
+      panel.innerHTML = html;
+      bindLight(panel);
       panel.querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => {
         g.count = +b.dataset.n;
         renderPanel();
       }));
       const go = panel.querySelector('#start') || panel.querySelector('#again');
       go.onclick = () => newGame(g.count);
-    } else panel.className = 'panel';
+    } else {
+      panel.className = 'panel';
+      panel.dataset.html = '';
+    }
   }
 
   function update() {
@@ -316,7 +355,7 @@ export function startTV(root) {
     target.set(wx(s.x), 0, wz(s.y));
     lantern.position.lerp(target, 1 - Math.exp(-dt * 9));
     if (raysAt !== g.at) lantern.userData.setRays(strayRays((raysAt = g.at)));
-    lantern.userData.light.intensity = 7 + Math.sin(now / 90) * 0.25 + Math.sin(now / 37) * 0.15;
+    lantern.userData.light.intensity = lantern.userData.base * (1 + Math.sin(now / 90) * 0.035 + Math.sin(now / 37) * 0.02);
     markers.forEach((m) => m.visible && (m.userData.ring.scale.setScalar(1 + Math.sin(now / 200) * 0.08)));
     controls.update();
     renderer.render(scene, cam);
@@ -327,5 +366,5 @@ export function startTV(root) {
   requestAnimationFrame(frame);
   update();
   // for testing in a browser console
-  window.__cotn = { game, update, doRoll, doChoose, newGame, lanternXY: () => [stones[g.at].x, stones[g.at].y] };
+  window.__cotn = { game, update, doRoll, doChoose, newGame, lanternXY: () => [stones[g.at].x, stones[g.at].y], hides };
 }

@@ -100,15 +100,15 @@ const from = new THREE.Vector3(), to = new THREE.Vector3(), dir = new THREE.Vect
 const SAMPLE_H = 0.16; // world units: about a child's middle
 
 // rays: the stray rays' directions (see strayRays in board.js).
-export function lightGrid(blockers, lx, ly, rays = []) {
+export function lightGrid(blockers, lx, ly, rays = [], light = LIGHT) {
   const grid = new Uint8Array(GW * GH);
-  const half = (LIGHT.rayHalfDeg * Math.PI) / 180;
+  const half = (light.rayHalfDeg * Math.PI) / 180;
   from.set(wx(lx), LANTERN_HEIGHT, wz(ly));
   for (let j = 0; j < GH; j++)
     for (let i = 0; i < GW; i++) {
       const cx = (i + 0.5) * CELL - lx, cy = (j + 0.5) * CELL - ly, dist = Math.hypot(cx, cy);
-      const inPool = dist <= LIGHT.radius;
-      const inRay = !inPool && dist <= LIGHT.rayLength && rays.some((a) => {
+      const inPool = dist <= light.radius;
+      const inRay = !inPool && dist <= light.rayLength && rays.some((a) => {
         let diff = Math.abs(Math.atan2(cy, cx) - a) % (Math.PI * 2);
         if (diff > Math.PI) diff = Math.PI * 2 - diff;
         return diff <= half;
@@ -178,6 +178,13 @@ export function makeLantern() {
     g.add(spot, spot.target);
     return spot;
   });
+  // brightness from the lobby slider: how far the pool and the rays reach
+  g.userData.setLight = (l) => {
+    light.distance = l.radius * SC * 1.2;
+    g.userData.base = 7 * (l.radius / 110) ** 0.8;
+    light.intensity = g.userData.base;
+    rays.forEach((spot) => (spot.distance = l.rayLength * SC * 1.05));
+  };
   g.userData.setRays = (angles) =>
     rays.forEach((spot, i) => {
       const a = angles[i];
@@ -197,6 +204,7 @@ export function makeLantern() {
   add(new THREE.CylinderGeometry(0.12, 0.14, 0.04, 8), M(0x2b2f3a), 0.02);
   const glow = add(new THREE.SphereGeometry(0.32, 12, 8), new THREE.MeshBasicMaterial({ color: 0xffb45e, transparent: true, opacity: 0.16, depthWrite: false }), LANTERN_HEIGHT - 0.05);
   g.userData.light = light;
+  g.userData.base = 7;
   g.userData.glow = glow;
   return g;
 }

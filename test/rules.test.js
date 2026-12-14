@@ -125,3 +125,34 @@ test('stray rays reach past the pool, but only in thin lines', () => {
     assert.ok(far < 300, 'rays stay thin');
   }
 });
+
+test('tap-a-tree paths stay in the dark and end at the hiding place', async () => {
+  const { reachableHides } = await import('../src/paths.js');
+  let tried = 0;
+  for (let n = 0; n < 6; n++) {
+    const game = createGame(blockers);
+    game.newGame(4);
+    game.doneHiding();
+    game.g.phase = 'move';
+    const k = game.g.kids[0];
+    const reach = reachableHides(game.g.grid, k, game.g.kids.slice(1));
+    assert.ok(reach.size >= 1, 'some hiding place is reachable');
+    const [id, path] = [...reach.entries()].at(-1);
+    tried++;
+    assert.equal(game.moveKid(0, path), 'moved', 'the path never touches light');
+    const h = hides[id];
+    assert.ok(Math.hypot(k.x - h.x, k.y - h.y) <= h.r + 18, 'ends under the hiding place');
+  }
+  assert.ok(tried > 0);
+});
+
+test('brightness levels change how much is lit', async () => {
+  const { lightFor } = await import('../src/board.js');
+  const s = stones[60];
+  const count = (lvl) => lightGrid(blockers, s.x, s.y, strayRays(60), lightFor(lvl)).reduce((a, v) => a + v, 0);
+  assert.ok(count(1) < count(4) && count(4) < count(10));
+  const game = createGame(blockers);
+  assert.ok(game.setLight(9));
+  game.newGame(3);
+  assert.equal(game.setLight(2), false, 'no changes mid-game');
+});

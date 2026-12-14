@@ -2,6 +2,7 @@
 import { W, H, stones, trails, hides, COLORS, CHILD_R } from './board.js';
 import { unpackGrid, childLit, GW, GH, CELL } from './grid.js';
 import { joinRoom } from './net.js';
+import { reachableHides } from './paths.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const store = {
@@ -164,18 +165,27 @@ export function startPhone(root, code) {
   }
 
   function children3D() {
-    root.innerHTML = `<main class="phone kids">
+    root.innerHTML = `<main class="phone kids k3d">
       <header><b>Children</b> · ${esc(name)} ${switchBtn()}</header>
       <p class="status" id="status"></p>
       <p class="msg" id="msg"></p>
       <div class="mapbox map3d" id="mapbox"><p class="loading">Loading the forest…</p></div>
+      <div class="controls">
+        <div class="chips" id="chips" aria-label="Pick a child"></div>
+        <div class="dpad" aria-label="Move the child">
+          <button data-d="up" aria-label="Up">▲</button>
+          <button data-d="left" aria-label="Left">◀</button>
+          <button data-d="right" aria-label="Right">▶</button>
+          <button data-d="down" aria-label="Down">▼</button>
+        </div>
+      </div>
       <button class="main" id="done"></button>
-      <p class="hint" id="hint">Drag a child to move it. The glow on the ground is the lantern's light.</p>
+      <p class="hint" id="hint">Pick a child, then use the arrows, drag it, or tap a green-ringed hiding place to sneak there through the dark.</p>
     </main>`;
     bindSwitch();
     root.querySelector('#done').onclick = () => room.send({ type: 'done' });
     const box = root.querySelector('#mapbox');
-    let map = null, shownGrid = null, flashTimer = null;
+    let map = null, shownGrid = null, flashTimer = null, paths = new Map(), pathsKey = '';
     const msgEl = () => root.querySelector('#msg');
     const flash = (t) => {
       msgEl().textContent = t;
@@ -186,28 +196,86 @@ export function startPhone(root, code) {
         refresh();
       }, 1800);
     };
+    const canMove = () => st && (st.phase === 'hide' || st.phase === 'move');
+
+    // which hiding places the selected child can reach without touching light
+    function updateTrees() {
+      if (!map) return;
+      const sel = map.selected();
+      const k = st?.kids.find((c) => c.i === sel);
+      const key = [sel, st?.phase, gridText, st?.kids.map((c) => `${c.x | 0},${c.y | 0},${c.frozen}`).join(';')].join('|');
+      if (key === pathsKey) return;
+      pathsKey = key;
+      paths = k && !k.frozen && canMove() && grid ? reachableHides(grid, k, st.kids.filter((c) => c.i !== sel && c.x != null)) : new Map();
+      map.setValidTrees(new Set(paths.keys()));
+    }
+
+    // arrows: tap for one step, hold to keep walking
+    let hold = null;
+    const stopHold = () => {
+      if (!hold) return;
+      clearInterval(hold);
+      hold = null;
+      map?.endNudge();
+    };
+    root.querySelectorAll('.dpad button').forEach((b) => {
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (!map || !canMove()) return;
+        stopHold();
+        map.nudge(b.dataset.d);
+        hold = setInterval(() => map.nudge(b.dataset.d), 90);
+        b.setPointerCapture(e.pointerId);
+      });
+      ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((ev) => b.addEventListener(ev, stopHold));
+    });
+
     import('./phonemap.js').then(({ createMap3D }) => {
       if (screen !== 'children') return;
       box.innerHTML = '';
       map = createMap3D(box, {
-        canDrag: () => st && (st.phase === 'hide' || st.phase === 'move'),
+        canDrag: canMove,
         litAt: (x, y) => !!grid && childLit(grid, x, y),
         onMove: (kid, path) => room.send({ type: 'move', kid, path }),
         onFlash: flash,
+        onSelect: () => {
+          drawChips();
+          updateTrees();
+        },
+        onTree(id) {
+          if (!canMove()) return;
+          const path = paths.get(id);
+          if (path) map.sendPath(map.selected(), path);
+          else flash('No dark path to that hiding place for this child.');
+        },
       });
       window.__cotnMap = map;
       refresh();
     });
+
+    function drawChips() {
+      const chips = root.querySelector('#chips');
+      const sel = map?.selected();
+      chips.innerHTML = (st?.kids || [])
+        .map((k) => `<button class="chip ${k.i === sel ? 'on' : ''}" data-i="${k.i}" ${k.frozen ? 'disabled' : ''} aria-label="${k.c}${k.frozen ? ' (frozen)' : ''}">
+          <img src="/art/child-${k.c}${k.frozen ? '-frozen' : ''}.svg" alt=""></button>`)
+        .join('');
+      chips.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => map?.select(+b.dataset.i)));
+    }
+
     refresh = () => {
       root.querySelector('#status').innerHTML = statusLine();
       if (!st) return;
       if (!msgEl().classList.contains('alert')) msgEl().textContent = phaseText(st) || st.message;
       const done = root.querySelector('#done');
       done.textContent = st.phase === 'hide' ? 'We’re hidden' : 'Done moving';
-      done.style.visibility = st.phase === 'hide' || st.phase === 'move' ? 'visible' : 'hidden';
+      done.style.visibility = canMove() ? 'visible' : 'hidden';
+      root.querySelector('.controls').classList.toggle('off', !canMove());
       if (!map) return;
       if (grid && grid !== shownGrid) map.setGrid((shownGrid = grid));
       map.setState(st);
+      drawChips();
+      updateTrees();
     };
   }
 

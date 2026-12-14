@@ -7,7 +7,7 @@
 //   seek  — the Seeker may pick a direction (on a moss or start stone), then rolls; the lantern walks
 //   move  — the children's team moves through the shadows, then taps "Done"
 //   over  — someone won
-import { stones, hides, startSpots, COLORS, START_STONES, CHILD_R, strayRays } from './board.js';
+import { stones, hides, startSpots, COLORS, START_STONES, CHILD_R, strayRays, lightFor, LIGHT_LEVELS } from './board.js';
 import { lightGrid } from './world.js';
 import { childLit, cellLit } from './grid.js';
 
@@ -20,6 +20,7 @@ export function createGame(blockers) {
   const g = {
     phase: 'lobby',
     count: 4,
+    lightLevel: LIGHT_LEVELS.start, // lobby brightness slider
     kids: [],
     at: START_STONES[0], // the lantern's stone
     prev: null, // the stone it came from (which way it's heading)
@@ -34,7 +35,7 @@ export function createGame(blockers) {
   };
   const relight = () => {
     const s = stones[g.at];
-    g.grid = lightGrid(blockers, s.x, s.y, strayRays(g.at));
+    g.grid = lightGrid(blockers, s.x, s.y, strayRays(g.at), lightFor(g.lightLevel));
   };
   relight();
 
@@ -75,6 +76,13 @@ export function createGame(blockers) {
       });
       g.phase = 'hide';
       g.message = 'Children: hide in the shadows, then tap “We’re hidden.”';
+    },
+    // Brightness slider (only between games).
+    setLight(level) {
+      if (g.phase !== 'lobby' && g.phase !== 'over') return false;
+      g.lightLevel = lightFor(level).level;
+      relight();
+      return true;
     },
     // Set the lantern's direction before rolling.
     choose(id) {
@@ -159,7 +167,7 @@ export function createGame(blockers) {
       const k = g.kids[i];
       if (!k || k.frozen || !Array.isArray(path) || !path.length) return null;
       if (g.phase !== 'hide' && g.phase !== 'move') return null;
-      const pts = [[k.x, k.y], ...path.filter((p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])).slice(0, 400)];
+      const pts = [[k.x, k.y], ...path.filter((p) => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])).slice(0, 1500)];
       let result = 'moved';
       outer: for (let s = 1; s < pts.length; s++) {
         const [ax, ay] = pts[s - 1], [bx, by] = pts[s];

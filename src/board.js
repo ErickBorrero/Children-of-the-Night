@@ -108,7 +108,14 @@ export const CHILD_R = 11; // a child's footprint radius, board units
 
 // How far the lantern reaches (board units). Most light stays in a small pool around it,
 // but one or two thin stray rays leak much farther and can cut across a trail.
-export const LIGHT = { radius: 110, rayLength: 330, rayHalfDeg: 4 };
+// The TV's lobby has a brightness slider (levels 1–10); level 4 is the default.
+export const LIGHT_LEVELS = { min: 1, max: 10, start: 4 };
+export function lightFor(level) {
+  const l = Math.max(LIGHT_LEVELS.min, Math.min(LIGHT_LEVELS.max, Math.round(level) || LIGHT_LEVELS.start));
+  const radius = 30 + 20 * l; // level 1: 50 (tiny) … level 4: 110 … level 10: 230 (very bright)
+  return { level: l, radius, rayLength: radius * 3, rayHalfDeg: 4 };
+}
+export const LIGHT = lightFor(LIGHT_LEVELS.start);
 // The stray rays' directions (radians, board x/y) for the lantern on a given stone.
 // They change from stone to stone but are always the same for the same stone.
 export function strayRays(stoneId) {
