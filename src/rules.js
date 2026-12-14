@@ -21,6 +21,8 @@ export function createGame(blockers) {
     phase: 'lobby',
     count: 4,
     lightLevel: LIGHT_LEVELS.start, // lobby brightness slider
+    picks: {}, // phone device -> the child (index) it picked during setup
+    owners: [], // per child: { dev, spare } — the phone that controls it (spare = handed out, not picked)
     kids: [],
     at: START_STONES[0], // the lantern's stone
     prev: null, // the stone it came from (which way it's heading)
@@ -54,7 +56,34 @@ export function createGame(blockers) {
       const s = stones[g.at];
       return s.t === 'moss' || s.t === 'start' ? s.nb : null;
     },
-    newGame(count = g.count) {
+    // A children's phone picks its child (in the lobby or while hiding; locked after that).
+    pick(dev, i, devs = []) {
+      if ((g.phase !== 'lobby' && g.phase !== 'hide' && g.phase !== 'over') || !dev) return false;
+      if (!Number.isInteger(i) || i < 0 || i >= MAX_CHILDREN) return false;
+      if (Object.entries(g.picks).some(([d, k]) => k === i && d !== dev)) return false; // taken
+      g.picks[dev] = i;
+      if (g.phase === 'hide') api.assign(devs);
+      return true;
+    },
+    // Work out who controls each child: its picker, or else (more children than phones) a spare
+    // handed to the phone with the fewest children. devs = the children's phones connected now.
+    assign(devs = []) {
+      g.owners = g.kids.map((_, i) => {
+        const d = Object.keys(g.picks).find((k) => g.picks[k] === i);
+        return d ? { dev: d, spare: false } : null;
+      });
+      const live = [...new Set(devs.filter(Boolean))];
+      if (!live.length) return;
+      g.owners.forEach((o, i) => {
+        if (o) return;
+        const load = (d) => g.owners.filter((x) => x?.dev === d).length;
+        const dev = [...live].sort((a, b) => load(a) - load(b))[0];
+        g.owners[i] = { dev, spare: true };
+      });
+    },
+    // Can this phone move this child? (A child nobody controls can be moved by any children's phone.)
+    controls: (dev, i) => !g.owners[i] || g.owners[i].dev === dev,
+    newGame(count = g.count, devs = []) {
       g.count = Math.max(MIN_CHILDREN, Math.min(MAX_CHILDREN, count | 0));
       g.at = START_STONES[Math.floor(Math.random() * START_STONES.length)];
       g.prev = null;
@@ -74,7 +103,9 @@ export function createGame(blockers) {
               if (!childLit(g.grid, x, y) && !g.kids.some((o) => o !== k && Math.hypot(o.x - x, o.y - y) < 20)) return Object.assign(k, { x, y });
             }
       });
+      for (const d in g.picks) if (g.picks[d] >= g.count) delete g.picks[d];
       g.phase = 'hide';
+      api.assign(devs);
       g.message = 'Children: hide in the shadows, then tap “We’re hidden.”';
     },
     // Brightness slider (only between games).

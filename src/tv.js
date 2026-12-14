@@ -159,17 +159,31 @@ export function startTV(root) {
       winner: g.winner,
       turn: g.turn,
       light: g.lightLevel,
-      kids: g.kids.map((k, i) => (all || k.frozen ? { i, c: k.c, frozen: k.frozen, x: k.x, y: k.y } : { i, c: k.c, frozen: false })),
+      kids: g.kids.map((k, i) => ({
+        ...(all || k.frozen ? { i, c: k.c, frozen: k.frozen, x: k.x, y: k.y } : { i, c: k.c, frozen: false }),
+        mine: p.role === 'children' && !!p.device && g.owners[i]?.dev === p.device,
+        spare: !!g.owners[i]?.spare,
+      })),
+      // who picked which child (shown on the children's phones while picking)
+      team: COLORS.slice(0, g.count).map((c, i) => {
+        const dev = Object.keys(g.picks).find((d) => g.picks[d] === i);
+        return { i, c, by: dev ? nameOf(dev) : null, mine: !!p.device && dev === p.device };
+      }),
+      canPick: p.role === 'children' && (g.phase === 'lobby' || g.phase === 'hide' || g.phase === 'over'),
       grid: p.role === 'children' ? gridText() : null,
       you: { name: p.name, role: p.role },
       players: net.phones.map(({ name, role }) => ({ name, role })),
     };
   };
   let lastRoll = null;
+  const nameOf = (dev) => net.phones.find((x) => x.device === dev)?.name || 'a phone';
+  const childPhones = () => net.phones.filter((x) => x.role === 'children' && x.device).map((x) => x.device);
   const host = startHost({
     snapshot,
     onChange(s) {
       net = s;
+      // a children's phone joined or left while hiding: hand out the spare children again
+      if (g.phase === 'hide') game.assign(childPhones());
       renderRoom();
       if (g.phase === 'lobby') renderPanel();
       host?.broadcast();
@@ -177,7 +191,9 @@ export function startTV(root) {
     onMessage(p, m) {
       if (m.type === 'roll' && p.role === 'seeker') doRoll();
       else if (m.type === 'choose' && p.role === 'seeker') doChoose(m.id);
-      else if (m.type === 'move' && p.role === 'children') {
+      else if (m.type === 'pick' && p.role === 'children') {
+        if (game.pick(p.device, m.i | 0, childPhones())) update();
+      } else if (m.type === 'move' && p.role === 'children' && game.controls(p.device, m.kid | 0)) {
         const before = frozenCount();
         const r = game.moveKid(m.kid | 0, m.path);
         if (r === 'frozen' || frozenCount() > before) play('freeze');
@@ -228,7 +244,7 @@ export function startTV(root) {
     unlockSound();
     clearTimeout(walkTimer);
     lastRoll = null;
-    game.newGame(n);
+    game.newGame(n, childPhones());
     play('start');
     update();
   }
@@ -264,7 +280,7 @@ export function startTV(root) {
       ? `<p class="err">${esc(net.error)}</p>`
       : `<div class="code"><span>Room</span><b>${esc(net.code || '…')}</b></div>
          ${big ? `<canvas id="qr" width="150" height="150"></canvas><p class="url">${esc(url)}</p>` : ''}
-         <ul class="who">${seats.map((p) => `<li class="${p.role}">${p.role === 'seeker' ? 'Seeker' : 'Children'}: ${esc(p.name || 'phone')}</li>`).join('') || '<li class="none">No phones yet</li>'}</ul>`;
+         <ul class="who">${seats.map((p) => `<li class="${p.role}">${p.role === 'seeker' ? 'Seeker' : 'Children'}: ${esc(p.name || 'phone')}${p.role === 'children' && g.picks[p.device] != null ? ` · ${COLORS[g.picks[p.device]]}` : ''}</li>`).join('') || '<li class="none">No phones yet</li>'}</ul>`;
     if (big && net.code) QRCode.toCanvas($('qr'), url, { width: 150, margin: 1, color: { dark: '#0d1424', light: '#ece6d4' } }).catch(() => {});
   }
 

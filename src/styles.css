@@ -109,7 +109,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
 /* children's controls: pick a child + arrow pad */
 .controls { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
-.controls.off { opacity: 0.35; pointer-events: none; }
+.dpad.off { opacity: 0.35; pointer-events: none; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
 .chip { min-height: 52px; width: 52px; padding: 0; border-radius: 14px; border-color: #2b3552; display: grid; place-items: center; }
 .chip img { width: 34px; height: 40px; }
@@ -124,3 +124,9 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   .phone.kids.k3d .controls { flex-direction: column; align-items: center; }
   .phone.kids.k3d .chips { justify-content: center; max-width: 180px; }
 }
+
+.pickbox { flex: 1 1 auto; display: grid; gap: 6px; }
+.pick-label { margin: 0; color: var(--dim); font-size: 14px; }
+.chip { height: auto; min-height: 58px; grid-template-rows: 40px auto; padding: 4px 0; }
+.chip small { font: 700 10px Nunito; color: var(--dim); max-width: 50px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.on small { color: var(--lamp); }

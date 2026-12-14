@@ -73,7 +73,7 @@ export function startHost({ onChange, onMessage, snapshot }) {
   let status = 'connecting';
   let error = null;
 
-  const list = () => [...phones.values()].map(({ id, name, role }) => ({ id, name, role }));
+  const list = () => [...phones.values()].map(({ id, name, role, device }) => ({ id, name, role, device }));
   const changed = () => onChange?.({ status, code, error, phones: list() });
   const send = (p) => p.conn.open && p.conn.send(snapshot(p));
   const drop = (id) => {

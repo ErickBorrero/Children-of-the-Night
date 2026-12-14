@@ -97,11 +97,14 @@ export function createMap3D(box, opts) {
   }
 
   let st = null, grid = null, dirty = true, drag = null, sel = null, lightLevel = null;
+  const isMine = (i) => !!st?.kids.find((k) => k.i === i)?.mine;
   function showSelection() {
-    kids.forEach((m, i) => (m.userData.ring.material.opacity = i === sel ? 0.95 : 0.3));
+    // rings only under this phone's own children; brightest under the one being moved
+    kids.forEach((m, i) => (m.userData.ring.material.opacity = i === sel ? 0.95 : isMine(i) ? 0.45 : 0));
     dirty = true;
   }
   function select(i) {
+    if (i != null && !isMine(i)) return;
     sel = i;
     showSelection();
     opts.onSelect?.(i);
@@ -136,9 +139,13 @@ export function createMap3D(box, opts) {
       m.userData.setFrozen(k.frozen);
     });
     // keep a free child selected
-    const free = s.kids.filter((k) => !k.frozen && k.x != null);
-    if (!free.some((k) => k.i === sel) && free.length) select(free[0].i);
-    else showSelection();
+    const mine = s.kids.filter((k) => k.mine && k.x != null);
+    const free = mine.filter((k) => !k.frozen);
+    if (!free.some((k) => k.i === sel)) {
+      if (free.length) select(free[0].i);
+      else if (!mine.some((k) => k.i === sel)) select(mine[0]?.i ?? null);
+      else showSelection();
+    } else showSelection();
     if (s.light !== lightLevel) lantern.userData.setLight(lightFor((lightLevel = s.light)));
     for (let i = s.kids.length; i < kids.length; i++) kids[i].visible = false;
     if (lantern.userData.at !== s.at) {
@@ -168,7 +175,7 @@ export function createMap3D(box, opts) {
     if (!p) return;
     let best = null, bd = 36;
     st.kids.forEach((k) => {
-      if (k.frozen || k.x == null) return;
+      if (k.frozen || k.x == null || !k.mine) return;
       const d = Math.hypot(k.x - p[0], k.y - p[1]);
       if (d < bd) (bd = d), (best = k);
     });
@@ -263,7 +270,7 @@ export function createMap3D(box, opts) {
     nudge(dir) {
       if (!st || !grid || sel == null || !opts.canDrag()) return;
       const k = st.kids.find((c) => c.i === sel);
-      if (!k || k.frozen) return;
+      if (!k || k.frozen || !k.mine) return;
       if (!drag) drag = { i: sel, k: { ...k }, path: [], stopped: false, pad: true };
       if (drag.stopped) return;
       // held upright the map is turned: screen-up is the board's left (-x)

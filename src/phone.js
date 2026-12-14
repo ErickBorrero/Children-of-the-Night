@@ -171,7 +171,7 @@ export function startPhone(root, code) {
       <p class="msg" id="msg"></p>
       <div class="mapbox map3d" id="mapbox"><p class="loading">Loading the forest…</p></div>
       <div class="controls">
-        <div class="chips" id="chips" aria-label="Pick a child"></div>
+        <div class="pickbox"><p class="pick-label" id="pickLabel"></p><div class="chips" id="chips"></div></div>
         <div class="dpad" aria-label="Move the child">
           <button data-d="up" aria-label="Up">▲</button>
           <button data-d="left" aria-label="Left">◀</button>
@@ -180,7 +180,7 @@ export function startPhone(root, code) {
         </div>
       </div>
       <button class="main" id="done"></button>
-      <p class="hint" id="hint">Pick a child, then use the arrows, drag it, or tap a green-ringed hiding place to sneak there through the dark.</p>
+      <p class="hint" id="hint">Move your child with the arrows, by dragging it, or by tapping a green-ringed hiding place to sneak there through the dark.</p>
     </main>`;
     bindSwitch();
     root.querySelector('#done').onclick = () => room.send({ type: 'done' });
@@ -253,12 +253,28 @@ export function startPhone(root, code) {
       refresh();
     });
 
+    // While setting up, each phone picks its own child; after that the chips only show
+    // the children this phone controls (more than one if there are more children than phones).
     function drawChips() {
       const chips = root.querySelector('#chips');
+      const label = root.querySelector('#pickLabel');
+      if (!st) return;
+      if (st.canPick && st.team?.length) {
+        const mine = st.team.find((t) => t.mine);
+        label.textContent = mine ? `You’re the ${mine.c} child. Tap another to switch.` : 'Pick your child:';
+        chips.innerHTML = st.team
+          .map((t) => `<button class="chip pick ${t.mine ? 'on' : ''}" data-pick="${t.i}" ${t.by && !t.mine ? 'disabled' : ''} aria-label="${t.c}${t.by ? `, taken by ${esc(t.by)}` : ''}">
+            <img src="/art/child-${t.c}.svg" alt=""><small>${t.mine ? 'You' : t.by ? esc(t.by) : ''}</small></button>`)
+          .join('');
+        chips.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => room.send({ type: 'pick', i: +b.dataset.pick })));
+        return;
+      }
+      const mine = (st.kids || []).filter((k) => k.mine);
       const sel = map?.selected();
-      chips.innerHTML = (st?.kids || [])
-        .map((k) => `<button class="chip ${k.i === sel ? 'on' : ''}" data-i="${k.i}" ${k.frozen ? 'disabled' : ''} aria-label="${k.c}${k.frozen ? ' (frozen)' : ''}">
-          <img src="/art/child-${k.c}${k.frozen ? '-frozen' : ''}.svg" alt=""></button>`)
+      label.textContent = !mine.length ? 'Your team didn’t give you a child this game.' : mine.length === 1 ? 'Your child:' : 'Your children:';
+      chips.innerHTML = mine
+        .map((k) => `<button class="chip ${k.i === sel ? 'on' : ''}" data-i="${k.i}" aria-label="${k.c}${k.frozen ? ' (frozen)' : ''}">
+          <img src="/art/child-${k.c}${k.frozen ? '-frozen' : ''}.svg" alt=""><small>${k.frozen ? 'Frozen' : k.spare ? 'Extra' : ''}</small></button>`)
         .join('');
       chips.querySelectorAll('[data-i]').forEach((b) => (b.onclick = () => map?.select(+b.dataset.i)));
     }
@@ -270,7 +286,7 @@ export function startPhone(root, code) {
       const done = root.querySelector('#done');
       done.textContent = st.phase === 'hide' ? 'We’re hidden' : 'Done moving';
       done.style.visibility = canMove() ? 'visible' : 'hidden';
-      root.querySelector('.controls').classList.toggle('off', !canMove());
+      root.querySelector('.dpad').classList.toggle('off', !canMove());
       if (!map) return;
       if (grid && grid !== shownGrid) map.setGrid((shownGrid = grid));
       map.setState(st);
@@ -399,7 +415,7 @@ export function startPhone(root, code) {
       const [px, py] = screenPt(e);
       let best = null, bd = 34;
       st.kids.forEach((k) => {
-        if (k.frozen || k.x == null) return;
+        if (k.frozen || k.x == null || !k.mine) return;
         const [kx, ky] = toScreen(k.x, k.y);
         const d = Math.hypot(kx - px, ky - 10 - py);
         if (d < bd) (bd = d), (best = k);
