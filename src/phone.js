@@ -50,6 +50,7 @@ export function startPhone(root, code) {
     if (want !== screen) {
       screen = want;
       root.innerHTML = '';
+      refresh = null;
       (want === 'join' ? joinScreen : want === 'seeker' ? seekerScreen : childrenScreen)();
     }
     refresh?.();
@@ -142,16 +143,75 @@ export function startPhone(root, code) {
   }
 
   // ---------- Children ----------
-  let grid = null, gridText = null, shadowLayer = null;
+  let grid = null, gridText = null, shadowLayer = null, redrawBase = null;
   const img = {};
-  ['oak', 'pine', 'pine-small', 'stump', 'boulder', 'mushrooms', 'lantern', ...COLORS.flatMap((c) => [`child-${c}`, `child-${c}-frozen`])].forEach((k) => {
+  ['oak', 'pine', 'pine-small', 'stump', 'boulder', 'mushrooms', 'lantern', 'stone', 'stone-moss', 'stone-start', ...COLORS.flatMap((c) => [`child-${c}`, `child-${c}-frozen`])].forEach((k) => {
     const i = new Image();
-    i.onload = () => refresh?.();
+    i.onload = () => {
+      redrawBase?.();
+      refresh?.();
+    };
     i.src = `/art/${k}.svg`;
     img[k] = i;
   });
 
+  // The children's map is 3D like the TV when the phone can do it; otherwise a flat map.
   function childrenScreen() {
+    const c = document.createElement('canvas');
+    const gl = c.getContext('webgl2') || c.getContext('webgl');
+    if (gl) children3D();
+    else children2D();
+  }
+
+  function children3D() {
+    root.innerHTML = `<main class="phone kids">
+      <header><b>Children</b> · ${esc(name)} ${switchBtn()}</header>
+      <p class="status" id="status"></p>
+      <p class="msg" id="msg"></p>
+      <div class="mapbox map3d" id="mapbox"><p class="loading">Loading the forest…</p></div>
+      <button class="main" id="done"></button>
+      <p class="hint" id="hint">Drag a child to move it. The glow on the ground is the lantern's light.</p>
+    </main>`;
+    bindSwitch();
+    root.querySelector('#done').onclick = () => room.send({ type: 'done' });
+    const box = root.querySelector('#mapbox');
+    let map = null, shownGrid = null, flashTimer = null;
+    const msgEl = () => root.querySelector('#msg');
+    const flash = (t) => {
+      msgEl().textContent = t;
+      msgEl().classList.add('alert');
+      clearTimeout(flashTimer);
+      flashTimer = setTimeout(() => {
+        msgEl()?.classList.remove('alert');
+        refresh();
+      }, 1800);
+    };
+    import('./phonemap.js').then(({ createMap3D }) => {
+      if (screen !== 'children') return;
+      box.innerHTML = '';
+      map = createMap3D(box, {
+        canDrag: () => st && (st.phase === 'hide' || st.phase === 'move'),
+        litAt: (x, y) => !!grid && childLit(grid, x, y),
+        onMove: (kid, path) => room.send({ type: 'move', kid, path }),
+        onFlash: flash,
+      });
+      window.__cotnMap = map;
+      refresh();
+    });
+    refresh = () => {
+      root.querySelector('#status').innerHTML = statusLine();
+      if (!st) return;
+      if (!msgEl().classList.contains('alert')) msgEl().textContent = phaseText(st) || st.message;
+      const done = root.querySelector('#done');
+      done.textContent = st.phase === 'hide' ? 'We’re hidden' : 'Done moving';
+      done.style.visibility = st.phase === 'hide' || st.phase === 'move' ? 'visible' : 'hidden';
+      if (!map) return;
+      if (grid && grid !== shownGrid) map.setGrid((shownGrid = grid));
+      map.setState(st);
+    };
+  }
+
+  function children2D() {
     root.innerHTML = `<main class="phone kids">
       <header><b>Children</b> · ${esc(name)} ${switchBtn()}</header>
       <p class="status" id="status"></p>
@@ -188,11 +248,24 @@ export function startPhone(root, code) {
     const bx = base.getContext('2d');
     bx.setTransform(dpr, 0, 0, dpr, 0, 0);
     let baseDone = false;
+    redrawBase = () => (baseDone = false);
+    // the forest floor, trails, stones and hiding places (redrawn once the art has loaded)
     function drawBase() {
-      bx.fillStyle = '#2c4a37';
+      let seed = 11;
+      const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+      const g = bx.createRadialGradient(W / 2, H / 2, 60, W / 2, H / 2, 560);
+      g.addColorStop(0, '#355b42');
+      g.addColorStop(1, '#22392b');
+      bx.fillStyle = g;
       bx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 1400; i++) {
+        bx.fillStyle = rnd() < 0.55 ? 'rgba(140,190,120,.16)' : 'rgba(8,20,12,.22)';
+        bx.beginPath();
+        bx.arc(rnd() * W, rnd() * H, 0.8 + rnd() * 2.6, 0, Math.PI * 2);
+        bx.fill();
+      }
       bx.lineCap = 'round';
-      for (const [w, c] of [[30, '#3b3324'], [22, '#6b5639']]) {
+      for (const [w, c] of [[34, 'rgba(30,24,16,.45)'], [26, '#6b5639'], [12, 'rgba(160,135,95,.35)']]) {
         bx.strokeStyle = c;
         bx.lineWidth = w;
         for (const [p, q, r] of trails) {
@@ -202,26 +275,46 @@ export function startPhone(root, code) {
           bx.stroke();
         }
       }
-      for (const s of stones) {
-        bx.fillStyle = s.t === 'moss' ? '#6f9a56' : s.t === 'start' ? '#b3473d' : '#9a9ea6';
-        bx.beginPath();
-        bx.arc(s.x, s.y, 9, 0, Math.PI * 2);
-        bx.fill();
+      for (const st of stones) {
+        const im = img[st.t === 'moss' ? 'stone-moss' : st.t === 'start' ? 'stone-start' : 'stone'];
+        if (!im?.complete) continue;
+        bx.save();
+        bx.translate(st.x, st.y);
+        bx.rotate(((st.x * 7 + st.y) % 6) - 3);
+        bx.drawImage(im, -12, -12, 24, 24);
+        bx.restore();
+      }
+      for (const h of hides) {
+        const sz = h.r * 2.3;
+        if (img[h.t]?.complete) bx.drawImage(img[h.t], h.x - sz / 2, h.y - sz / 2, sz, sz);
       }
       baseDone = true;
     }
+    // the dark, with soft-edged holes where the lantern's light reaches, and a warm glow there
     function drawShadows() {
-      // dark where the grid says shadow, a warm wash where it's lit
+      const mask = document.createElement('canvas');
+      mask.width = GW;
+      mask.height = GH;
+      const mx = mask.getContext('2d');
+      const data = mx.createImageData(GW, GH);
+      for (let k = 0; k < GW * GH; k++) if (grid[k]) data.data.set([255, 196, 110, 255], k * 4);
+      mx.putImageData(data, 0, 0);
       shadowLayer = document.createElement('canvas');
-      shadowLayer.width = GW;
-      shadowLayer.height = GH;
+      shadowLayer.width = W * dpr;
+      shadowLayer.height = H * dpr;
       const sx = shadowLayer.getContext('2d');
-      const data = sx.createImageData(GW, GH);
-      for (let k = 0; k < GW * GH; k++) {
-        const lit = grid[k];
-        data.data.set(lit ? [255, 205, 120, 70] : [4, 8, 18, 175], k * 4);
-      }
-      sx.putImageData(data, 0, 0);
+      sx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      sx.imageSmoothingQuality = 'high';
+      sx.fillStyle = 'rgba(4,9,22,.58)';
+      sx.fillRect(0, 0, W, H);
+      sx.filter = 'blur(3px)';
+      sx.globalCompositeOperation = 'destination-out';
+      sx.drawImage(mask, 0, 0, GW * CELL, GH * CELL);
+      sx.globalCompositeOperation = 'source-over';
+      sx.globalAlpha = 0.32;
+      sx.drawImage(mask, 0, 0, GW * CELL, GH * CELL);
+      sx.filter = 'none';
+      sx.globalAlpha = 1;
     }
 
     // dragging: the child follows the finger; touching light during "move" stops it there
@@ -309,12 +402,7 @@ export function startPhone(root, code) {
       ctx.drawImage(base, 0, 0, W, H);
       if (grid) {
         if (!shadowLayer) drawShadows();
-        ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(shadowLayer, 0, 0, GW * CELL, GH * CELL);
-      }
-      for (const h of hides) {
-        const s = h.r * 2.3;
-        if (img[h.t]?.complete) ctx.drawImage(img[h.t], h.x - s / 2, h.y - s / 2, s, s);
+        ctx.drawImage(shadowLayer, 0, 0, W, H);
       }
       ctx.restore();
       // figures stay upright whichever way the map is turned

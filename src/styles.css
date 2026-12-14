@@ -84,7 +84,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .frozen img.unknown { opacity: 0.25; filter: grayscale(1); }
 .mapbox { border-radius: 14px; overflow: hidden; background: #000; box-shadow: 0 0 0 2px #2b3552; }
 #map { display: block; width: 100%; height: auto; touch-action: none; }
-@media (orientation: portrait) { .phone.kids .mapbox { width: min(100%, calc((100dvh - 200px) * 0.6667)); margin: 0 auto; } .phone.kids .msg { min-height: 0; font-size: 17px; } }
+@media (orientation: portrait) { .phone.kids .mapbox:not(.map3d) { width: min(100%, calc((100dvh - 200px) * 0.6667)); margin: 0 auto; } .phone.kids .msg { min-height: 0; font-size: 17px; } }
 @media (orientation: landscape) and (max-height: 520px) {
   .phone.kids { max-width: none; flex-direction: row; flex-wrap: wrap; align-content: flex-start; padding-top: 8px; gap: 8px; }
   .phone.kids header, .phone.kids .msg, .phone.kids .status { flex-basis: 100%; }
@@ -94,3 +94,10 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
   .phone.kids #done { align-self: center; }
   .phone.kids .hint { display: none; }
 }
+
+/* the 3D children's map */
+.mapbox.map3d { width: 100%; aspect-ratio: 3 / 2; position: relative; }
+.mapbox.map3d canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.mapbox.map3d .loading { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--dim); }
+@media (orientation: portrait) { .mapbox.map3d { aspect-ratio: auto; height: calc(100dvh - 210px); } }
+@media (orientation: landscape) and (max-height: 520px) { .phone.kids .mapbox.map3d { height: calc(100dvh - 90px); width: auto; aspect-ratio: 3 / 2; } }

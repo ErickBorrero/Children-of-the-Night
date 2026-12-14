@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import QRCode from 'qrcode';
-import { stones, wx, wz, COLORS, ways } from './board.js';
+import { stones, wx, wz, COLORS, ways, strayRays } from './board.js';
 import { buildForest, makeChild, makeLantern, packGrid } from './world.js';
 import { createGame, MIN_CHILDREN, MAX_CHILDREN } from './rules.js';
 import { startHost, joinUrl } from './net.js';
-import { play, unlockSound } from './sound.js';
+import { play, unlockSound, isMuted, setMuted } from './sound.js';
 
 const STEP_MS = 520;
 const $ = (id) => document.getElementById(id);
@@ -25,7 +25,7 @@ export function startTV(root) {
     <div class="ways" id="ways"></div>
     <button id="rollBtn" class="main">Roll</button>
     <div class="cams">
-      <button data-cam="table" class="on">Table</button><button data-cam="top">Overhead</button><button data-cam="low">Low</button>
+      <button data-cam="table" class="on">Table</button><button data-cam="top">Overhead</button><button data-cam="low">Low</button><button id="mute"></button>
     </div>
   </div>
   <div id="panel" class="panel"></div>`;
@@ -46,7 +46,7 @@ export function startTV(root) {
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.minDistance = 4;
   controls.maxDistance = 28;
-  scene.add(new THREE.HemisphereLight(0x4a5a8a, 0x0b120c, 0.9));
+  scene.add(new THREE.HemisphereLight(0x4a5a8a, 0x0b120c, 0.7));
   const { root: forest, blockers } = buildForest();
   scene.add(forest);
   const lantern = makeLantern();
@@ -156,7 +156,10 @@ export function startTV(root) {
         if (r === 'woke') play('wake');
         update();
       } else if (m.type === 'done' && p.role === 'children') {
-        if (game.doneHiding()) update();
+        if (game.doneHiding()) {
+          play('hidden');
+          update();
+        }
       }
     },
   });
@@ -180,7 +183,7 @@ export function startTV(root) {
     if (r === 'fork') play('fork');
     if (r === 'moved') walkTimer = setTimeout(walk, STEP_MS);
     if (r === 'again') walkTimer = setTimeout(() => doRoll(), 1300);
-    if (g.phase === 'over') play(g.winner === 'children' ? 'win' : 'lose');
+    if (g.phase === 'over') play(g.winner === 'children' ? 'childrenWin' : 'seekerWin');
     update();
   }
   function doChoose(id) {
@@ -198,10 +201,20 @@ export function startTV(root) {
     clearTimeout(walkTimer);
     lastRoll = null;
     game.newGame(n);
+    play('start');
     update();
   }
 
   // ---------- HUD ----------
+  const muteBtn = $('mute');
+  const showMute = () => (muteBtn.textContent = isMuted() ? 'Sound off' : 'Sound on');
+  const toggleMute = () => {
+    setMuted(!isMuted());
+    unlockSound();
+    showMute();
+  };
+  muteBtn.onclick = toggleMute;
+  showMute();
   $('rollBtn').onclick = () => {
     unlockSound();
     doRoll();
@@ -209,6 +222,7 @@ export function startTV(root) {
   addEventListener('keydown', (e) => {
     if (e.target.closest?.('input,select,textarea')) return;
     if (e.key === 'r' || e.key === 'R') doRoll();
+    if (e.key === 'm' || e.key === 'M') toggleMute();
     const w = waysNow()?.find((x) => String(x.n) === e.key);
     if (w) doChoose(w.id);
   });
@@ -293,6 +307,7 @@ export function startTV(root) {
 
   // ---------- animation ----------
   const target = new THREE.Vector3();
+  let raysAt = -1;
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
@@ -300,7 +315,8 @@ export function startTV(root) {
     const s = stones[g.at];
     target.set(wx(s.x), 0, wz(s.y));
     lantern.position.lerp(target, 1 - Math.exp(-dt * 9));
-    lantern.userData.light.intensity = 9 + Math.sin(now / 90) * 0.3 + Math.sin(now / 37) * 0.18;
+    if (raysAt !== g.at) lantern.userData.setRays(strayRays((raysAt = g.at)));
+    lantern.userData.light.intensity = 7 + Math.sin(now / 90) * 0.25 + Math.sin(now / 37) * 0.15;
     markers.forEach((m) => m.visible && (m.userData.ring.scale.setScalar(1 + Math.sin(now / 200) * 0.08)));
     controls.update();
     renderer.render(scene, cam);
@@ -311,5 +327,5 @@ export function startTV(root) {
   requestAnimationFrame(frame);
   update();
   // for testing in a browser console
-  window.__cotn = { game, update, doRoll, doChoose, newGame };
+  window.__cotn = { game, update, doRoll, doChoose, newGame, lanternXY: () => [stones[g.at].x, stones[g.at].y] };
 }

@@ -1,14 +1,26 @@
-// Small synthesized sounds (no audio files needed). Browsers only allow sound after
-// someone clicks or taps the page once; the TV's "Start game" button takes care of that.
-let ctx = null;
-const ac = () => (ctx ??= new (window.AudioContext || window.webkitAudioContext)());
+// Sound engine. Every sound is synthesized with the Web Audio API, so no audio files are
+// required. A file path in game/config.json -> "sounds" overrides a sound (see public/sounds/README.txt).
+import config from '../game/config.json';
 
+let ctx = null;
+let muted = false;
+try {
+  muted = localStorage.getItem('cotn-muted') === '1';
+} catch {
+  /* private mode */
+}
+let ambience = null;
+const ac = () => (ctx ??= new (window.AudioContext || window.webkitAudioContext)());
+const fileFor = (name) => config.sounds?.[name] || null;
+
+// Browsers only allow sound after a click or tap; the TV's Start button calls this.
 export function unlockSound() {
   try {
     ac().resume();
   } catch {
     /* no audio */
   }
+  startAmbience();
 }
 
 function tone(freq, start, dur, type = 'sine', vol = 0.15) {
@@ -24,20 +36,51 @@ function tone(freq, start, dur, type = 'sine', vol = 0.15) {
   o.stop(c.currentTime + start + dur + 0.05);
 }
 
-const SOUNDS = {
+const synth = {
+  start: () => [392, 523, 659].forEach((f, i) => tone(f, i * 0.12, 0.5, 'triangle', 0.08)),
+  hidden: () => [659, 523].forEach((f, i) => tone(f, i * 0.15, 0.4, 'sine', 0.08)),
   step: () => tone(220, 0, 0.08, 'triangle', 0.06),
   roll: () => [0, 0.05, 0.1, 0.15].forEach((t, i) => tone(300 + i * 60, t, 0.05, 'square', 0.04)),
   freeze: () => [1568, 2093, 2637].forEach((f, i) => tone(f, i * 0.07, 0.6, 'sine', 0.08)),
   wake: () => [523, 659, 784].forEach((f, i) => tone(f, i * 0.08, 0.3, 'triangle', 0.1)),
   fork: () => tone(660, 0, 0.15, 'sine', 0.08),
-  win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.14, 0.5, 'triangle', 0.12)),
-  lose: () => [392, 330, 262].forEach((f, i) => tone(f, i * 0.2, 0.6, 'sine', 0.12)),
+  childrenWin: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.14, 0.5, 'triangle', 0.12)),
+  seekerWin: () => [392, 330, 262].forEach((f, i) => tone(f, i * 0.2, 0.6, 'sine', 0.12)),
 };
 
 export function play(name) {
-  try {
-    if (ctx?.state === 'running') SOUNDS[name]?.();
-  } catch {
-    /* no audio */
+  if (muted) return;
+  const url = fileFor(name);
+  const fallback = () => {
+    try {
+      if (ctx?.state === 'running') synth[name]?.();
+    } catch {
+      /* no audio */
+    }
+  };
+  if (url) new Audio(url).play().catch(fallback);
+  else fallback();
+}
+
+function startAmbience() {
+  const url = fileFor('ambience');
+  if (!url || muted) return;
+  if (!ambience) {
+    ambience = new Audio(url);
+    ambience.loop = true;
+    ambience.volume = 0.5;
   }
+  ambience.play().catch(() => {});
+}
+
+export const isMuted = () => muted;
+export function setMuted(v) {
+  muted = v;
+  try {
+    localStorage.setItem('cotn-muted', v ? '1' : '0');
+  } catch {
+    /* private mode */
+  }
+  if (muted) ambience?.pause();
+  else startAmbience();
 }

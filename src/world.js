@@ -2,7 +2,7 @@
 // The same meshes are used to decide who is in the light (rays from the lantern),
 // so what the TV shows and what the rules decide always agree.
 import * as THREE from 'three';
-import { W, H, SC, wx, wz, stones, hides, LANTERN_HEIGHT, COLOR_HEX } from './board.js';
+import { W, H, SC, wx, wz, stones, hides, LANTERN_HEIGHT, COLOR_HEX, LIGHT } from './board.js';
 import { CELL, GW, GH } from './grid.js';
 export { CELL, GW, GH, cellLit, childLit, packGrid, unpackGrid } from './grid.js';
 
@@ -99,11 +99,21 @@ const ray = new THREE.Raycaster();
 const from = new THREE.Vector3(), to = new THREE.Vector3(), dir = new THREE.Vector3();
 const SAMPLE_H = 0.16; // world units: about a child's middle
 
-export function lightGrid(blockers, lx, ly) {
+// rays: the stray rays' directions (see strayRays in board.js).
+export function lightGrid(blockers, lx, ly, rays = []) {
   const grid = new Uint8Array(GW * GH);
+  const half = (LIGHT.rayHalfDeg * Math.PI) / 180;
   from.set(wx(lx), LANTERN_HEIGHT, wz(ly));
   for (let j = 0; j < GH; j++)
     for (let i = 0; i < GW; i++) {
+      const cx = (i + 0.5) * CELL - lx, cy = (j + 0.5) * CELL - ly, dist = Math.hypot(cx, cy);
+      const inPool = dist <= LIGHT.radius;
+      const inRay = !inPool && dist <= LIGHT.rayLength && rays.some((a) => {
+        let diff = Math.abs(Math.atan2(cy, cx) - a) % (Math.PI * 2);
+        if (diff > Math.PI) diff = Math.PI * 2 - diff;
+        return diff <= half;
+      });
+      if (!inPool && !inRay) continue; // dark: out of the lantern's reach
       to.set(wx((i + 0.5) * CELL), SAMPLE_H, wz((j + 0.5) * CELL));
       dir.subVectors(to, from);
       const d = dir.length();
@@ -149,13 +159,31 @@ export function makeChild(color) {
 
 export function makeLantern() {
   const g = new THREE.Group();
-  const light = new THREE.PointLight(0xffb45e, 9, 24, 1);
+  // a small pool of light (fades out right around LIGHT.radius)...
+  const light = new THREE.PointLight(0xffb45e, 7, LIGHT.radius * SC * 1.2, 1.2);
   light.position.y = LANTERN_HEIGHT;
   light.castShadow = true;
   light.shadow.mapSize.set(1024, 1024);
   light.shadow.bias = -0.004;
   light.shadow.radius = 3;
   g.add(light);
+  // ...and up to two thin stray rays that reach much farther
+  const rays = [0, 1].map(() => {
+    const spot = new THREE.SpotLight(0xffc27a, 30, LIGHT.rayLength * SC * 1.05, ((LIGHT.rayHalfDeg * Math.PI) / 180) * 1.25, 0.35, 1);
+    spot.position.y = LANTERN_HEIGHT;
+    spot.castShadow = true;
+    spot.shadow.mapSize.set(512, 512);
+    spot.shadow.bias = -0.004;
+    spot.visible = false;
+    g.add(spot, spot.target);
+    return spot;
+  });
+  g.userData.setRays = (angles) =>
+    rays.forEach((spot, i) => {
+      const a = angles[i];
+      spot.visible = a != null;
+      if (a != null) spot.target.position.set(Math.cos(a) * 3, 0, Math.sin(a) * 3);
+    });
   const add = (geo, mat, y) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.y = y;

@@ -7,7 +7,7 @@
 //   seek  — the Seeker may pick a direction (on a moss or start stone), then rolls; the lantern walks
 //   move  — the children's team moves through the shadows, then taps "Done"
 //   over  — someone won
-import { stones, hides, startSpots, COLORS, START_STONES, CHILD_R } from './board.js';
+import { stones, hides, startSpots, COLORS, START_STONES, CHILD_R, strayRays } from './board.js';
 import { lightGrid } from './world.js';
 import { childLit, cellLit } from './grid.js';
 
@@ -34,7 +34,7 @@ export function createGame(blockers) {
   };
   const relight = () => {
     const s = stones[g.at];
-    g.grid = lightGrid(blockers, s.x, s.y);
+    g.grid = lightGrid(blockers, s.x, s.y, strayRays(g.at));
   };
   relight();
 

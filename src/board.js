@@ -106,6 +106,24 @@ export const COLOR_HEX = { moss: 0x3f8f5a, ember: 0xd0573a, plum: 0x7a4fa3, rive
 export const LANTERN_HEIGHT = 0.8; // world units above the board
 export const CHILD_R = 11; // a child's footprint radius, board units
 
+// How far the lantern reaches (board units). Most light stays in a small pool around it,
+// but one or two thin stray rays leak much farther and can cut across a trail.
+export const LIGHT = { radius: 110, rayLength: 330, rayHalfDeg: 4 };
+// The stray rays' directions (radians, board x/y) for the lantern on a given stone.
+// They change from stone to stone but are always the same for the same stone.
+export function strayRays(stoneId) {
+  let h = (Math.imul(stoneId + 1, 2654435761) >>> 0) || 1;
+  const rnd = () => {
+    h ^= h << 13; h >>>= 0;
+    h ^= h >>> 17;
+    h ^= h << 5; h >>>= 0;
+    return h / 4294967296;
+  };
+  rnd();
+  const n = rnd() < 0.5 ? 1 : 2;
+  return Array.from({ length: n }, () => rnd() * Math.PI * 2);
+}
+
 // Number the ways out of a stone clockwise from "up" (the far side of the board on the TV),
 // so the TV's numbers and the Seeker's phone arrows always match.
 export function ways(fromId, ids) {

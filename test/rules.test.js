@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildForest, childLit, lightGrid, packGrid, unpackGrid } from '../src/world.js';
 import { createGame } from '../src/rules.js';
-import { stones, hides, START_STONES } from '../src/board.js';
+import { stones, hides, START_STONES, strayRays, LIGHT } from '../src/board.js';
 
 const { blockers } = buildForest();
 
@@ -20,10 +20,11 @@ test('hiding places stay clear of the path', () => {
 });
 
 test('trees cast shadows; the lantern stone itself is lit', () => {
-  const s = stones[START_STONES[0]];
-  const grid = lightGrid(blockers, s.x, s.y);
+  const s = stones[60];
+  const grid = lightGrid(blockers, s.x, s.y, strayRays(60));
   const lit = grid.reduce((a, v) => a + v, 0);
-  assert.ok(lit > grid.length * 0.4 && lit < grid.length * 0.95);
+  // a small pool plus thin stray rays: only a little of the board is lit
+  assert.ok(lit > grid.length * 0.01 && lit < grid.length * 0.15, `lit ${lit} of ${grid.length}`);
   assert.ok(childLit(grid, s.x, s.y));
   assert.deepEqual([...unpackGrid(packGrid(grid))], [...grid]);
 });
@@ -105,4 +106,22 @@ test('a free child wakes a frozen one in the dark', () => {
   if (res === 'woke') assert.ok(!b.frozen);
   else assert.ok(['frozen', 'moved'].includes(res)); // the straight line may cross light
   void a;
+});
+
+test('stray rays reach past the pool, but only in thin lines', () => {
+  for (const id of [5, 40, 60, 90]) {
+    const s = stones[id];
+    const rays = strayRays(id);
+    assert.ok(rays.length >= 1 && rays.length <= 2);
+    const grid = lightGrid(blockers, s.x, s.y, rays);
+    let far = 0;
+    for (let k = 0; k < grid.length; k++) {
+      if (!grid[k]) continue;
+      const x = ((k % 120) + 0.5) * 7.5, y = (Math.floor(k / 120) + 0.5) * 7.5;
+      const d = Math.hypot(x - s.x, y - s.y);
+      assert.ok(d <= LIGHT.rayLength + 6, 'nothing lit beyond the rays');
+      if (d > LIGHT.radius + 6) far++;
+    }
+    assert.ok(far < 300, 'rays stay thin');
+  }
 });
