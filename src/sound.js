@@ -9,7 +9,9 @@ try {
 } catch {
   /* private mode */
 }
-let ambience = null;
+let ambience = null; // the music while a game is being played
+let playing = false; // is a game on?
+let fading = null;
 const ac = () => (ctx ??= new (window.AudioContext || window.webkitAudioContext)());
 const fileFor = (name) => config.sounds?.[name] || null;
 
@@ -20,7 +22,7 @@ export function unlockSound() {
   } catch {
     /* no audio */
   }
-  startAmbience();
+  if (playing) startAmbience();
 }
 
 function tone(freq, start, dur, type = 'sine', vol = 0.15) {
@@ -68,9 +70,29 @@ function startAmbience() {
   if (!ambience) {
     ambience = new Audio(url);
     ambience.loop = true;
-    ambience.volume = 0.5;
   }
+  clearInterval(fading);
+  ambience.volume = Math.min(1, Math.max(0, config.musicVolume?.ambience ?? 0.5));
   ambience.play().catch(() => {});
+}
+
+// The TV says when a game is on: the music plays until someone wins, then fades out in about 2 seconds.
+export function setPlaying(on) {
+  if (on === playing) return;
+  playing = on;
+  if (on) {
+    if (ambience) ambience.currentTime = 0;
+    startAmbience();
+  } else if (ambience) {
+    const step = ambience.volume / 20;
+    clearInterval(fading);
+    fading = setInterval(() => {
+      ambience.volume = Math.max(0, ambience.volume - step);
+      if (ambience.volume > 0.001) return;
+      clearInterval(fading);
+      ambience.pause();
+    }, 100);
+  }
 }
 
 export const isMuted = () => muted;
@@ -82,5 +104,5 @@ export function setMuted(v) {
     /* private mode */
   }
   if (muted) ambience?.pause();
-  else startAmbience();
+  else if (playing) startAmbience();
 }

@@ -6,7 +6,7 @@ import { stones, hides, wx, wz, COLORS, ways, strayRays, lightFor, LIGHT_LEVELS 
 import { buildForest, makeChild, makeLantern, packGrid } from './world.js';
 import { createGame, MIN_CHILDREN, MAX_CHILDREN } from './rules.js';
 import { startHost, joinUrl } from './net.js';
-import { play, unlockSound, isMuted, setMuted } from './sound.js';
+import { play, unlockSound, isMuted, setMuted, setPlaying } from './sound.js';
 
 const STEP_MS = 520;
 const $ = (id) => document.getElementById(id);
@@ -327,6 +327,7 @@ export function startTV(root) {
   }
 
   function update() {
+    setPlaying(g.phase !== 'lobby' && g.phase !== 'over');
     // HUD
     $('msg').textContent = g.message;
     $('turn').textContent = g.turn ? `Turn ${g.turn} · ${frozenCount()} of ${g.kids.length} frozen` : '';

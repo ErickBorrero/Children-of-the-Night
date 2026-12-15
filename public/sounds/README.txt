@@ -10,7 +10,8 @@ One file can hold several sounds: add #t=START,END (seconds) to play only that p
   "wake": "/sounds/effects.mp3#t=0.30,0.95"
 
 Sound names:
-  ambience     looping night-forest background on the TV (silent without a file)
+  ambience     music on the TV while a game is being played: loops until someone wins (silent without
+               a file). game/config.json -> "musicVolume" sets how loud it is, 0 to 1
   start        a new game starts
   hidden       the children finish hiding / finish moving (the Seeker's turn begins)
   roll         the die is rolled

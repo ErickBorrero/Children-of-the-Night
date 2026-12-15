@@ -1,6 +1,7 @@
 {
+	"musicVolume": { "ambience": 0.6 },
 	"sounds": {
-		"ambience": "",
+		"ambience": "/sounds/forest-music.mp3",
 		"start": "",
 		"hidden": "",
 		"roll": "",
