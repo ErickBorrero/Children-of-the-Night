@@ -1,7 +1,7 @@
-Optional custom sound files go here (mp3 / wav / ogg), same as the family game night games.
+Sound files go here (mp3 / wav / ogg), same as the family game night games.
 
-The game ships with built-in synthesized sounds, so this folder can stay empty.
-To override a sound, drop a file here and point to it in game/config.json -> "sounds", e.g.
+Every sound also has a built-in synthesized version, so any of these files can be taken out.
+To change a sound, drop a file here and point to it in game/config.json -> "sounds", e.g.
 
   "freeze": "/sounds/freeze.mp3"
 
@@ -10,8 +10,10 @@ One file can hold several sounds: add #t=START,END (seconds) to play only that p
   "wake": "/sounds/effects.mp3#t=0.30,0.95"
 
 Sound names:
+  menu         sound on the TV before and between games: loops until a game starts (silent without a
+               file). It starts at the first click or key press, because browsers block sound before that
   ambience     music on the TV while a game is being played: loops until someone wins (silent without
-               a file). game/config.json -> "musicVolume" sets how loud it is, 0 to 1
+               a file). game/config.json -> "musicVolume" sets how loud this and menu are, 0 to 1
   start        a new game starts
   hidden       the children finish hiding / finish moving (the Seeker's turn begins)
   roll         the die is rolled
@@ -23,3 +25,17 @@ Sound names:
   seekerWin    the Seeker wins
 
 The TV has a sound on/off button (or press M).
+
+Where the files came from:
+  forest-music.mp3   Erick's own song
+  everything else    made from recordings by Nicholas A. Judy (The Designer's Choice), released as CC0 /
+                     public domain, free to use with no credit needed:
+                     https://archive.org/details/designers-choice-complete
+    menu-night-crickets    "Crickets, Evening"
+    owl-start              "Owl, Whistle, Tawny"
+    children-hide-rustle   "Bush, Rustle"
+    dice-roll              "Dice Rolls On Wooden Surface"
+    lantern-step           "Footsteps, Leaves"
+    fork-in-path, child-wakes, children-win    "Kalimba, Notes", arranged and tuned to the forest song
+    child-frozen           "Meditation Chime, Ring", tuned to the forest song
+    seeker-wins            "Kalimba, Notes" and "Meditation Chime, Ring", tuned to the forest song

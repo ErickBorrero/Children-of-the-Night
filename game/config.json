@@ -1,15 +1,16 @@
 {
-	"musicVolume": { "ambience": 0.6 },
+	"musicVolume": { "menu": 0.25, "ambience": 0.6 },
 	"sounds": {
+		"menu": "/sounds/menu-night-crickets.mp3",
 		"ambience": "/sounds/forest-music.mp3",
-		"start": "",
-		"hidden": "",
-		"roll": "",
-		"step": "",
-		"fork": "",
-		"freeze": "",
-		"wake": "",
-		"childrenWin": "",
-		"seekerWin": ""
+		"start": "/sounds/owl-start.mp3",
+		"hidden": "/sounds/children-hide-rustle.mp3",
+		"roll": "/sounds/dice-roll.mp3",
+		"step": "/sounds/lantern-step.mp3",
+		"fork": "/sounds/fork-in-path.mp3",
+		"freeze": "/sounds/child-frozen.mp3",
+		"wake": "/sounds/child-wakes.mp3",
+		"childrenWin": "/sounds/children-win.mp3",
+		"seekerWin": "/sounds/seeker-wins.mp3"
 	}
 }

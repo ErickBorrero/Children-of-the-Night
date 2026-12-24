@@ -21,6 +21,7 @@ export function unlockSound() {
   } catch {
     /* no audio */
   }
+  for (const name of Object.keys(synth)) if (fileFor(name)) effect(fileFor(name));
   startMusic();
 }
 
@@ -59,8 +60,17 @@ export function play(name) {
       /* no audio */
     }
   };
-  if (url) new Audio(url).play().catch(fallback);
-  else fallback();
+  if (!url) return fallback();
+  const audio = effect(url);
+  if (!url.includes('#t=')) audio.currentTime = 0;
+  audio.play().catch(fallback);
+}
+
+// Whole-file effects are kept loaded so they play on time; '#t=' parts need a fresh player to stop at their end.
+const effects = {};
+function effect(url) {
+  if (url.includes('#t=')) return new Audio(url);
+  return (effects[url] ??= Object.assign(new Audio(url), { preload: 'auto' }));
 }
 
 function startMusic() {
