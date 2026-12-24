@@ -226,7 +226,6 @@ export function startTV(root) {
     if (r === 'fork') play('fork');
     if (r === 'moved') walkTimer = setTimeout(walk, STEP_MS);
     if (r === 'again') walkTimer = setTimeout(() => doRoll(), 1300);
-    if (g.phase === 'over') play(g.winner === 'children' ? 'childrenWin' : 'seekerWin');
     update();
   }
   function doChoose(id) {
@@ -326,7 +325,11 @@ export function startTV(root) {
     }
   }
 
+  let wasOver = false;
   function update() {
+    // someone just won, on either side's move
+    if (g.phase === 'over' && !wasOver) play(g.winner === 'children' ? 'childrenWin' : 'seekerWin');
+    wasOver = g.phase === 'over';
     setPlaying(g.phase !== 'lobby' && g.phase !== 'over');
     // HUD
     $('msg').textContent = g.message;
@@ -381,6 +384,8 @@ export function startTV(root) {
   lantern.position.set(wx(s0.x), 0, wz(s0.y));
   requestAnimationFrame(frame);
   update();
+  // browsers keep the menu music silent until the first click or key press
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, unlockSound, { once: true });
   // for testing in a browser console
   window.__cotn = { game, update, doRoll, doChoose, newGame, lanternXY: () => [stones[g.at].x, stones[g.at].y], hides };
 }

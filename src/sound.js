@@ -9,9 +9,8 @@ try {
 } catch {
   /* private mode */
 }
-let ambience = null; // the music while a game is being played
-let playing = false; // is a game on?
-let fading = null;
+const tracks = {}; // looping music, by slot: 'menu' between games, 'ambience' while a game is being played
+let current = null; // the slot whose music belongs on now (null until the TV first says)
 const ac = () => (ctx ??= new (window.AudioContext || window.webkitAudioContext)());
 const fileFor = (name) => config.sounds?.[name] || null;
 
@@ -22,7 +21,7 @@ export function unlockSound() {
   } catch {
     /* no audio */
   }
-  if (playing) startAmbience();
+  startMusic();
 }
 
 function tone(freq, start, dur, type = 'sine', vol = 0.15) {
@@ -64,35 +63,37 @@ export function play(name) {
   else fallback();
 }
 
-function startAmbience() {
-  const url = fileFor('ambience');
+function startMusic() {
+  const url = current && fileFor(current);
   if (!url || muted) return;
-  if (!ambience) {
-    ambience = new Audio(url);
-    ambience.loop = true;
-  }
-  clearInterval(fading);
-  ambience.volume = Math.min(1, Math.max(0, config.musicVolume?.ambience ?? 0.5));
-  ambience.play().catch(() => {});
+  const t = (tracks[current] ??= { audio: Object.assign(new Audio(url), { loop: true }), fading: null });
+  clearInterval(t.fading);
+  t.audio.volume = Math.min(1, Math.max(0, config.musicVolume?.[current] ?? 0.5));
+  t.audio.play().catch(() => {}); // blocked until the first click or tap; unlockSound tries again
 }
 
-// The TV says when a game is on: the music plays until someone wins, then fades out in about 2 seconds.
+// Fades a track out in about 2 seconds, then stops it.
+function fadeOut(name) {
+  const t = tracks[name];
+  if (!t) return;
+  const step = t.audio.volume / 20;
+  clearInterval(t.fading);
+  t.fading = setInterval(() => {
+    t.audio.volume = Math.max(0, t.audio.volume - step);
+    if (t.audio.volume > 0.001) return;
+    clearInterval(t.fading);
+    t.audio.pause();
+  }, 100);
+}
+
+// The TV says when a game is on: 'ambience' plays until someone wins, and 'menu' plays the rest of the time.
 export function setPlaying(on) {
-  if (on === playing) return;
-  playing = on;
-  if (on) {
-    if (ambience) ambience.currentTime = 0;
-    startAmbience();
-  } else if (ambience) {
-    const step = ambience.volume / 20;
-    clearInterval(fading);
-    fading = setInterval(() => {
-      ambience.volume = Math.max(0, ambience.volume - step);
-      if (ambience.volume > 0.001) return;
-      clearInterval(fading);
-      ambience.pause();
-    }, 100);
-  }
+  const next = on ? 'ambience' : 'menu';
+  if (next === current) return;
+  if (current) fadeOut(current);
+  current = next;
+  if (tracks[next]) tracks[next].audio.currentTime = 0;
+  startMusic();
 }
 
 export const isMuted = () => muted;
@@ -103,6 +104,6 @@ export function setMuted(v) {
   } catch {
     /* private mode */
   }
-  if (muted) ambience?.pause();
-  else if (playing) startAmbience();
+  if (muted) Object.values(tracks).forEach((t) => t.audio.pause());
+  else startMusic();
 }
