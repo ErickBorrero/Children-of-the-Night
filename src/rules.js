@@ -16,6 +16,25 @@ export const MAX_CHILDREN = 6;
 const WAKE_DIST = 36; // a free child this close to a frozen one wakes it
 const GATHER_PAD = 18; // "under the same hiding place": within its radius plus this
 
+const SAVE_VERSION = 1; // raise this when a change to the rules or map makes old saves unusable
+const PHASES = ['lobby', 'hide', 'seek', 'move', 'over'];
+const isStone = (id) => Number.isInteger(id) && id >= 0 && id < stones.length;
+const isObject = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+// A bad save would break the TV again on every refresh, so check everything the screen relies on.
+function validSave(d) {
+  if (!isObject(d) || d.v !== SAVE_VERSION || d.stones !== stones.length) return false;
+  if (!PHASES.includes(d.phase) || !isStone(d.at) || typeof d.message !== 'string' || !Number.isInteger(d.turn)) return false;
+  if (!Number.isInteger(d.count) || d.count < MIN_CHILDREN || d.count > MAX_CHILDREN) return false;
+  if (lightFor(d.lightLevel).level !== d.lightLevel || !isObject(d.picks)) return false;
+  if (![d.prev, d.pick].every((id) => id === null || isStone(id))) return false;
+  if (d.fork !== null && !(Array.isArray(d.fork) && d.fork.length && d.fork.every(isStone))) return false;
+  if (d.roll !== null && !(isObject(d.roll) && [d.roll.value, d.roll.left].every(Number.isInteger))) return false;
+  if ((d.walking || d.fork) && !d.roll) return false;
+  if (!Array.isArray(d.kids) || !Array.isArray(d.owners) || d.owners.length !== d.kids.length) return false;
+  if (d.kids.length !== (d.phase === 'lobby' ? 0 : d.count)) return false;
+  return d.kids.every((k, i) => isObject(k) && k.c === COLORS[i] && Number.isFinite(k.x) && Number.isFinite(k.y) && typeof k.frozen === 'boolean');
+}
+
 export function createGame(blockers) {
   const g = {
     phase: 'lobby',
@@ -43,6 +62,25 @@ export function createGame(blockers) {
 
   const api = {
     g,
+    // Everything needed to pick this game up again after a refresh, as plain data.
+    // The light grid is left out: it's worked out again from the lantern's stone.
+    save() {
+      const { grid, ...rest } = g;
+      return structuredClone({ v: SAVE_VERSION, stones: stones.length, ...rest });
+    },
+    // Restore a save. Returns false (and changes nothing) if it doesn't fit this version of the game.
+    load(data) {
+      if (!validSave(data)) return false;
+      const { v, stones: _, ...rest } = structuredClone(data);
+      for (const k of Object.keys(g)) if (k in rest) g[k] = rest[k];
+      relight();
+      return true;
+    },
+    // Back to the lobby (the TV's "Start over" button). Phones keep the children they picked.
+    reset() {
+      Object.assign(g, { phase: 'lobby', kids: [], owners: [], prev: null, pick: null, fork: null, roll: null, walking: false, winner: null, turn: 0 });
+      g.message = 'Waiting for players…';
+    },
     // Ways the lantern could go next if it keeps heading forward.
     forward() {
       const o = stones[g.at].nb.filter((n) => n !== g.prev);

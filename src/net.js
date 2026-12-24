@@ -37,6 +37,7 @@ export class Peer extends BasePeer {
 export const peerIdFor = (code) => PREFIX + code.toLowerCase();
 export const PING_MS = 4000;
 export const STALE_MS = 15000;
+const CONNECT_MS = 12000; // a phone gives up on one attempt after this and tries again
 
 export function deviceId() {
   try {
@@ -65,8 +66,9 @@ export function joinUrl(code) {
 }
 
 // ---------------- TV side ----------------
-// startHost({ onChange, onMessage, snapshot }) — snapshot(phone) builds what one phone should see.
-export function startHost({ onChange, onMessage, snapshot }) {
+// startHost({ onChange, onMessage, snapshot, keepCode }) — snapshot(phone) builds what one phone should see.
+// keepCode: a game is being resumed, so hold out for the same room code much longer before taking a new one.
+export function startHost({ onChange, onMessage, snapshot, keepCode = false }) {
   const phones = new Map(); // connectionId -> { conn, id, name, role, device, seen }
   let peer = null;
   let code = null;
@@ -148,7 +150,8 @@ export function startHost({ onChange, onMessage, snapshot }) {
       if (err.type === 'unavailable-id') {
         pr.destroy();
         peer = null;
-        if (attempt < 3) setTimeout(() => peer === null && connect(c, attempt + 1), 2500);
+        // right after a refresh the phone server may still think the old page has this code
+        if (attempt < (keepCode ? 40 : 3)) setTimeout(() => peer === null && connect(c, attempt + 1), 2500);
         else connect(newRoomCode(), 0);
       } else if (['network', 'server-error', 'socket-error', 'socket-closed', 'browser-incompatible'].includes(err.type)) {
         status = 'error';
@@ -186,47 +189,54 @@ export function joinRoom(code, { onState, onStatus }) {
   function open() {
     clearTimeout(retry);
     stopPing?.();
+    const old = peer;
+    peer = conn = null; // so the old connection closing isn't mistaken for this one closing
     try {
-      peer?.destroy();
+      old?.destroy();
     } catch {
       /* ignore */
     }
     status('connecting');
-    peer = new Peer();
-    peer.on('open', () => {
-      conn = peer.connect(peerIdFor(code), { reliable: true });
-      conn.on('open', () => {
+    const p = (peer = new Peer());
+    const again = () => peer === p && retryLater();
+    retry = setTimeout(again, CONNECT_MS); // no answer at all: the TV may be mid-refresh
+    p.on('open', () => {
+      if (peer !== p) return;
+      const c = (conn = p.connect(peerIdFor(code), { reliable: true }));
+      c.on('open', () => {
+        clearTimeout(retry);
         status('connected');
         let heard = Date.now();
-        conn.on('data', () => (heard = Date.now()));
-        conn.send({ type: 'hello', device: deviceId() });
-        if (join) conn.send({ type: 'join', ...join });
+        c.on('data', () => (heard = Date.now()));
+        c.send({ type: 'hello', device: deviceId() });
+        if (join) c.send({ type: 'join', ...join });
         const timer = setInterval(() => {
-          if (!conn.open) return;
+          if (!c.open) return;
           if (Date.now() - heard > STALE_MS) {
             clearInterval(timer);
             again();
-          } else conn.send({ type: 'ping' });
+          } else c.send({ type: 'ping' });
         }, PING_MS);
         stopPing = () => clearInterval(timer);
       });
-      conn.on('data', (m) => {
+      c.on('data', (m) => {
         if (m?.type === 'state') onState?.(m);
         else if (m?.type === 'replaced') {
           gone = true;
           status('replaced');
-          peer.destroy();
+          p.destroy();
         }
       });
-      conn.on('close', again);
-      conn.on('error', again);
+      c.on('close', again);
+      c.on('error', again);
     });
-    peer.on('error', (e) => {
+    p.on('error', (e) => {
+      if (peer !== p) return;
       status(e.type === 'peer-unavailable' ? 'no-room' : 'error');
       again();
     });
   }
-  function again() {
+  function retryLater() {
     if (gone) return;
     stopPing?.();
     clearTimeout(retry);

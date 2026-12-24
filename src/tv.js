@@ -9,6 +9,8 @@ import { startHost, joinUrl } from './net.js';
 import { play, unlockSound, isMuted, setMuted, setPlaying } from './sound.js';
 
 const STEP_MS = 520;
+const SAVE_KEY = 'cotn-game';
+const SAVE_HOURS = 12; // an older game is left behind, and the TV opens on the setup menu
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -25,7 +27,7 @@ export function startTV(root) {
     <div class="ways" id="ways"></div>
     <button id="rollBtn" class="main">Roll</button>
     <div class="cams">
-      <button data-cam="table" class="on">Table</button><button data-cam="top">Overhead</button><button data-cam="low">Low</button><button id="mute"></button>
+      <button data-cam="table" class="on">Table</button><button data-cam="top">Overhead</button><button data-cam="low">Low</button><button id="mute"></button><button id="fresh"></button>
     </div>
   </div>
   <div id="panel" class="panel"></div>`;
@@ -113,6 +115,22 @@ export function startTV(root) {
   } catch {
     /* private mode */
   }
+  // ...and the game itself, so a refresh carries on where it left off
+  let lastRoll = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (saved && Date.now() - saved.time < SAVE_HOURS * 3600e3 && game.load(saved.game)) lastRoll = saved.lastRoll ?? null;
+  } catch {
+    /* private mode, or an unreadable save */
+  }
+  const saveGame = () => {
+    try {
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ time: Date.now(), lastRoll, game: game.save() }));
+    } catch {
+      /* private mode */
+    }
+  };
+  const playing = () => g.phase !== 'lobby' && g.phase !== 'over';
   lantern.userData.setLight(lightFor(g.lightLevel));
   const lightName = (l) => (l <= 2 ? 'Very dim' : l <= 4 ? 'Dim' : l <= 6 ? 'Medium' : l <= 8 ? 'Bright' : 'Very bright') + (l === LIGHT_LEVELS.start ? ' (suggested)' : '');
   const lightRow = () => `<div class="row light"><label for="light">Lantern</label>
@@ -176,11 +194,11 @@ export function startTV(root) {
       players: net.phones.map(({ name, role }) => ({ name, role })),
     };
   };
-  let lastRoll = null;
   const nameOf = (dev) => net.phones.find((x) => x.device === dev)?.name || 'a phone';
   const childPhones = () => net.phones.filter((x) => x.role === 'children' && x.device).map((x) => x.device);
   const host = startHost({
     snapshot,
+    keepCode: playing(), // phones are coming back to this room
     onChange(s) {
       net = s;
       renderRoom();
@@ -246,6 +264,19 @@ export function startTV(root) {
     play('start');
     update();
   }
+  function startOver() {
+    clearTimeout(walkTimer);
+    lastRoll = null;
+    game.reset();
+    update();
+  }
+  // After a refresh: if the lantern was mid-walk, or owed the extra roll for a 1, set it going again.
+  // (At a fork it just waits for the Seeker, as usual.)
+  function resumeWalk() {
+    if (g.phase !== 'seek' || g.fork) return;
+    if (g.walking) walkTimer = setTimeout(walk, 1500);
+    else if (g.roll?.bonusFrom === g.turn) walkTimer = setTimeout(doRoll, 1500);
+  }
 
   // ---------- HUD ----------
   const muteBtn = $('mute');
@@ -257,6 +288,27 @@ export function startTV(root) {
   };
   muteBtn.onclick = toggleMute;
   showMute();
+  // "Start over" needs a second tap during a game, so a stray click can't end it
+  const freshBtn = $('fresh');
+  let sure = null;
+  const showFresh = () => {
+    freshBtn.hidden = g.phase === 'lobby';
+    freshBtn.textContent = sure ? 'Tap again to start over' : 'Start over';
+    freshBtn.classList.toggle('on', !!sure);
+  };
+  const unsure = () => {
+    clearTimeout(sure);
+    sure = null;
+    showFresh();
+  };
+  freshBtn.onclick = () => {
+    if (playing() && !sure) {
+      sure = setTimeout(unsure, 4000);
+      return showFresh();
+    }
+    unsure();
+    startOver();
+  };
   $('rollBtn').onclick = () => {
     unlockSound();
     doRoll();
@@ -315,6 +367,7 @@ export function startTV(root) {
       bindLight(panel);
       panel.querySelectorAll('[data-n]').forEach((b) => (b.onclick = () => {
         g.count = +b.dataset.n;
+        saveGame();
         renderPanel();
       }));
       const go = panel.querySelector('#start') || panel.querySelector('#again');
@@ -325,12 +378,14 @@ export function startTV(root) {
     }
   }
 
-  let wasOver = false;
+  let wasOver = g.phase === 'over'; // a win from before a refresh was already announced
   function update() {
+    saveGame();
     // someone just won, on either side's move
     if (g.phase === 'over' && !wasOver) play(g.winner === 'children' ? 'childrenWin' : 'seekerWin');
     wasOver = g.phase === 'over';
-    setPlaying(g.phase !== 'lobby' && g.phase !== 'over');
+    setPlaying(playing());
+    showFresh();
     // HUD
     $('msg').textContent = g.message;
     $('turn').textContent = g.turn ? `Turn ${g.turn} · ${frozenCount()} of ${g.kids.length} frozen` : '';
@@ -384,8 +439,9 @@ export function startTV(root) {
   lantern.position.set(wx(s0.x), 0, wz(s0.y));
   requestAnimationFrame(frame);
   update();
+  resumeWalk();
   // browsers keep the menu music silent until the first click or key press
   for (const type of ['pointerdown', 'keydown']) addEventListener(type, unlockSound, { once: true });
   // for testing in a browser console
-  window.__cotn = { game, update, doRoll, doChoose, newGame, lanternXY: () => [stones[g.at].x, stones[g.at].y], hides };
+  window.__cotn = { game, update, doRoll, doChoose, newGame, startOver, lanternXY: () => [stones[g.at].x, stones[g.at].y], hides };
 }

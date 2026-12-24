@@ -176,3 +176,64 @@ test('each phone controls the child it picked; extras are shared', () => {
   game.doneHiding();
   assert.equal(game.pick('phoneA', 3), false);
 });
+
+// what a refresh does: the save goes through JSON into a brand new game
+const refresh = (game) => {
+  const next = createGame(blockers);
+  assert.ok(next.load(JSON.parse(JSON.stringify(game.save()))));
+  return next;
+};
+
+test('a refresh at any moment carries on the same game', () => {
+  for (let n = 0; n < 15; n++) {
+    let game = createGame(blockers);
+    game.pick('phoneA', 1);
+    game.newGame(4);
+    const again = () => {
+      const before = structuredClone(game.g);
+      game = refresh(game);
+      assert.deepEqual(game.g, before);
+    };
+    again();
+    assert.ok(game.controls('phoneA', 1) && !game.controls('phoneB', 1), 'the phone keeps its child');
+    for (let turn = 0; turn < 3 && game.g.phase !== 'over'; turn++) {
+      game.doneHiding();
+      again();
+      game.roll();
+      again();
+      let r, guard = 0;
+      while ((r = game.step()) !== 'done' && guard++ < 50) {
+        again();
+        if (r === 'fork') game.choose(game.g.fork[0]);
+        if (r === 'again') game.roll();
+        again();
+      }
+      assert.ok(['move', 'over'].includes(game.g.phase), 'the walk finished');
+      again();
+    }
+  }
+});
+
+test('a save that does not fit is ignored', () => {
+  const game = createGame(blockers);
+  game.newGame(3);
+  const good = game.save();
+  const fresh = createGame(blockers);
+  for (const bad of [null, 'x', {}, { ...good, v: 0 }, { ...good, stones: 5 }, { ...good, at: 9999 }, { ...good, kids: [] }, { ...good, walking: true, roll: null }, { ...good, phase: 'nope' }]) {
+    assert.equal(fresh.load(bad), false);
+    assert.equal(fresh.g.phase, 'lobby');
+  }
+});
+
+test('starting over goes back to the lobby and keeps picks', () => {
+  const game = createGame(blockers);
+  game.pick('phoneA', 2);
+  game.newGame(3);
+  game.doneHiding();
+  game.roll(6);
+  game.reset();
+  assert.equal(game.g.phase, 'lobby');
+  assert.equal(refresh(game).g.phase, 'lobby');
+  game.newGame(3);
+  assert.equal(game.g.owners[2].dev, 'phoneA');
+});

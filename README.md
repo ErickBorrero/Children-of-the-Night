@@ -21,6 +21,9 @@ The TV shows a 3D forest. One phone is the **Seeker**, who carries the lantern; 
 7. **Children win** when every child is free and they all meet under one hiding place.
    **The Seeker wins** by freezing every child.
 
+If the TV page is refreshed or closed, open it again in the same browser within 12 hours and the game carries on where
+it left off; the phones rejoin by themselves. **Start over** on the TV (tap it twice) goes back to the setup menu.
+
 TV shortcuts: **R** rolls, **1–4** pick a way (handy without a Seeker phone). Camera buttons: Table, Overhead, Low;
 drag to rotate, scroll to zoom.
 
