@@ -9,7 +9,9 @@ const adminRequested =
   params.get('localPlay') === '1' ||
   window.localStorage.getItem(ADMIN_STORAGE_KEY) === '1';
 
-if (pocEnabled) {
+export function maybeMountPoc() {
+  if (!pocEnabled) return false;
+
   document.title = 'POC — PS1 Third-Person Cast';
   document.body.style.margin = '0';
   document.body.style.overflow = 'hidden';
@@ -135,6 +137,5 @@ if (pocEnabled) {
   }
 
   window.addEventListener('beforeunload', () => pocApi?.dispose(), { once: true });
-} else {
-  import('./main.js');
+  return true;
 }
