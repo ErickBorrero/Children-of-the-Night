@@ -4,8 +4,8 @@ import { createLowPolyCastStandIn } from './ps1CastMaterial.js';
 
 /**
  * Mounts a lightweight Three.js PS1-style third-person board POC into `container`.
- * Accepts optional `{ onSelect }` callback when active cast changes (via keys 1-6 or API).
- * Returns `{ dispose, setActiveIndex }`.
+ * Accepts optional `{ onSelect, onStateChange }` callbacks.
+ * Returns `{ dispose, setActiveIndex, setCameraMode, resetCamera, stepCharacter, getState }`.
  */
 export function mountPs1ThirdPersonPoc(container, options = {}) {
   const width = container.clientWidth || window.innerWidth;
@@ -52,11 +52,15 @@ export function mountPs1ThirdPersonPoc(container, options = {}) {
   scene.add(grid);
 
   // Spawn all 6 cast stand-ins in a semicircle on the board
-  const castMeshes = POC_CAST.map((character, idx) => {
-    const mesh = createLowPolyCastStandIn(character);
+  const spawnPositions = POC_CAST.map((_, idx) => {
     const angle = (idx / (POC_CAST.length - 1) - 0.5) * Math.PI * 0.85;
     const radius = 7.5;
-    mesh.position.set(Math.sin(angle) * radius, 0, -Math.cos(angle) * radius + 3);
+    return new THREE.Vector3(Math.sin(angle) * radius, 0, -Math.cos(angle) * radius + 3);
+  });
+
+  const castMeshes = POC_CAST.map((character, idx) => {
+    const mesh = createLowPolyCastStandIn(character);
+    mesh.position.copy(spawnPositions[idx]);
     mesh.lookAt(0, 0, 5);
     scene.add(mesh);
     return mesh;
@@ -74,34 +78,91 @@ export function mountPs1ThirdPersonPoc(container, options = {}) {
   scene.add(activeRing);
 
   let activeIndex = 0;
-  const notifySelect = () => {
+  let cameraMode = 'follow'; // 'follow' | 'spectator'
+  let yaw = 0;
+  let pitch = 0.42;
+  let spectatorYaw = 0.45;
+  let spectatorPitch = 0.68;
+
+  const getState = () => ({
+    activeIndex,
+    character: POC_CAST[activeIndex],
+    cameraMode,
+  });
+
+  const emitState = () => {
     const character = POC_CAST[activeIndex];
     activeRing.material.color.setHex(character.accentColor);
     if (typeof options.onSelect === 'function') {
       options.onSelect(activeIndex, character);
     }
+    if (typeof options.onStateChange === 'function') {
+      options.onStateChange(getState());
+    }
   };
 
   const setActiveIndex = (idx) => {
-    const clamped = Math.max(0, Math.min(POC_CAST.length - 1, Number(idx) || 0));
-    activeIndex = clamped;
-    notifySelect();
+    activeIndex = Math.max(0, Math.min(POC_CAST.length - 1, Number(idx) || 0));
+    emitState();
   };
 
-  notifySelect();
+  const setCameraMode = (mode) => {
+    cameraMode = mode === 'spectator' ? 'spectator' : 'follow';
+    emitState();
+  };
+
+  const resetCamera = () => {
+    if (cameraMode === 'spectator') {
+      spectatorYaw = 0.45;
+      spectatorPitch = 0.68;
+    } else {
+      yaw = 0;
+      pitch = 0.42;
+    }
+    emitState();
+  };
+
+  const halfBoard = boardSize * 0.5 - 1.2;
+
+  const stepCharacter = (dx = 0, dz = 1.5) => {
+    const active = castMeshes[activeIndex];
+    active.position.x = THREE.MathUtils.clamp(active.position.x + dx, -halfBoard, halfBoard);
+    active.position.z = THREE.MathUtils.clamp(active.position.z + dz, -halfBoard, halfBoard);
+    if (dx !== 0 || dz !== 0) {
+      active.rotation.y = Math.atan2(dx, dz);
+    }
+  };
+
+  const respawnAll = () => {
+    castMeshes.forEach((mesh, i) => {
+      mesh.position.copy(spawnPositions[i]);
+      mesh.lookAt(0, 0, 5);
+    });
+  };
+
+  emitState();
 
   const keys = new Set();
-  let yaw = 0;
-  let pitch = 0.42;
   let isDragging = false;
   let lastX = 0;
   let lastY = 0;
 
   const onKeyDown = (e) => {
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
     const k = e.key.toLowerCase();
     keys.add(k);
     if (e.key >= '1' && e.key <= '6') {
       setActiveIndex(Number(e.key) - 1);
+    } else if (k === 'c') {
+      setCameraMode(cameraMode === 'follow' ? 'spectator' : 'follow');
+    } else if (k === 'r') {
+      resetCamera();
+    } else if (k === ' ') {
+      e.preventDefault();
+      const active = castMeshes[activeIndex];
+      const fwdX = Math.sin(active.rotation.y) * 1.5;
+      const fwdZ = Math.cos(active.rotation.y) * 1.5;
+      stepCharacter(fwdX, fwdZ);
     }
   };
   const onKeyUp = (e) => keys.delete(e.key.toLowerCase());
@@ -113,8 +174,15 @@ export function mountPs1ThirdPersonPoc(container, options = {}) {
   };
   const onPointerMove = (e) => {
     if (!isDragging) return;
-    yaw -= (e.clientX - lastX) * 0.008;
-    pitch = THREE.MathUtils.clamp(pitch + (e.clientY - lastY) * 0.006, 0.15, 1.15);
+    const dx = (e.clientX - lastX) * 0.008;
+    const dy = (e.clientY - lastY) * 0.006;
+    if (cameraMode === 'spectator') {
+      spectatorYaw -= dx;
+      spectatorPitch = THREE.MathUtils.clamp(spectatorPitch + dy, 0.25, 1.35);
+    } else {
+      yaw -= dx;
+      pitch = THREE.MathUtils.clamp(pitch + dy, 0.15, 1.15);
+    }
     lastX = e.clientX;
     lastY = e.clientY;
   };
@@ -144,15 +212,15 @@ export function mountPs1ThirdPersonPoc(container, options = {}) {
   let rafId = 0;
   let prevTime = performance.now();
   const moveSpeed = 6.5;
-  const halfBoard = boardSize * 0.5 - 1.2;
 
   const tick = (now) => {
     const dt = Math.min(0.05, (now - prevTime) / 1000);
     prevTime = now;
 
     const active = castMeshes[activeIndex];
-    const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    const basisYaw = cameraMode === 'spectator' ? spectatorYaw : yaw;
+    const forward = new THREE.Vector3(-Math.sin(basisYaw), 0, -Math.cos(basisYaw));
+    const right = new THREE.Vector3(Math.cos(basisYaw), 0, -Math.sin(basisYaw));
     const move = new THREE.Vector3();
 
     if (keys.has('w') || keys.has('arrowup')) move.add(forward);
@@ -175,15 +243,25 @@ export function mountPs1ThirdPersonPoc(container, options = {}) {
     activeRing.position.x = active.position.x;
     activeRing.position.z = active.position.z;
 
-    // Third-person follow camera
-    const distance = 6.5;
-    const camOffset = new THREE.Vector3(
-      Math.sin(yaw) * Math.cos(pitch) * distance,
-      Math.sin(pitch) * distance + 1.4,
-      Math.cos(yaw) * Math.cos(pitch) * distance
-    );
-    camera.position.lerp(active.position.clone().add(camOffset), 0.14);
-    camera.lookAt(active.position.x, active.position.y + 1.4, active.position.z);
+    if (cameraMode === 'spectator') {
+      const dist = 16.5;
+      const specPos = new THREE.Vector3(
+        Math.sin(spectatorYaw) * Math.cos(spectatorPitch) * dist,
+        Math.sin(spectatorPitch) * dist + 1.5,
+        Math.cos(spectatorYaw) * Math.cos(spectatorPitch) * dist
+      );
+      camera.position.lerp(specPos, 0.12);
+      camera.lookAt(0, 1.0, 1.5);
+    } else {
+      const distance = 6.5;
+      const camOffset = new THREE.Vector3(
+        Math.sin(yaw) * Math.cos(pitch) * distance,
+        Math.sin(pitch) * distance + 1.4,
+        Math.cos(yaw) * Math.cos(pitch) * distance
+      );
+      camera.position.lerp(active.position.clone().add(camOffset), 0.14);
+      camera.lookAt(active.position.x, active.position.y + 1.4, active.position.z);
+    }
 
     renderer.render(scene, camera);
     rafId = requestAnimationFrame(tick);
@@ -196,7 +274,6 @@ export function mountPs1ThirdPersonPoc(container, options = {}) {
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
     renderer.domElement.removeEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('resize', onResize);
@@ -205,5 +282,5 @@ export function mountPs1ThirdPersonPoc(container, options = {}) {
     renderer.dispose();
   };
 
-  return { dispose, setActiveIndex };
+  return { dispose, setActiveIndex, setCameraMode, resetCamera, stepCharacter, respawnAll, getState };
 }
